@@ -1,0 +1,323 @@
+"use client";
+
+import React, { useState } from "react";
+import { AlertTriangle, FileSearch, Send, Upload } from "lucide-react";
+
+interface AnalysisResult {
+  fileName: string;
+  classification: string;
+  datesExtracted: { value: string; status: string }[];
+  amountsExtracted: string[];
+  keyClauses: string[];
+  plainLanguageSummary: string;
+  qaAnswer: { answer: string; passages: string[] } | null;
+  disclaimer: string;
+}
+
+const SAMPLE_DOCUMENTS = [
+  {
+    name: "Admission_Order_26Nov2026.txt",
+    text: `DISTRICT CONSUMER DISPUTES REDRESSAL COMMISSION, NEW DELHI
+Case No. CC/412/2026
+Order Date: 26 Nov 2026
+
+Heard Counsel for the Complainant regarding defective diagnostic equipment under Invoice #INV-2026-8841 for INR 3,15,000 with 12-month warranty.
+Issue notice to the Opposite Party on filing PF/RC within 7 days, returnable on 18 Dec 2026.
+Jurisdiction confirmed under Section 34 of the Consumer Protection Act, 2019.`,
+  },
+  {
+    name: "Commercial_Lease_Handover_Note.txt",
+    text: `COMMERCIAL LEASE SURRENDER & HANDOVER MEMO
+Premises: Unit 308, Udyog Vihar Phase II, Gurugram
+Handover Date: 04 Oct 2026
+Refundable Security Deposit: INR 2,40,000
+Clause 9: Landlord shall refund the interest-free security deposit within 30 days of vacant possession handover subject to deduction of verified utility dues.
+Termination notice period was duly served on 01 Sep 2026.`,
+  },
+];
+
+export default function AnalyzeDocumentPage() {
+  const [fileName, setFileName] = useState(SAMPLE_DOCUMENTS[0].name);
+  const [docText, setDocText] = useState(SAMPLE_DOCUMENTS[0].text);
+  const [question, setQuestion] = useState("");
+  const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const runAnalysis = async (
+    targetName: string,
+    targetText: string,
+    qText?: string
+  ) => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/ai/analyze-document", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fileName: targetName,
+          extractedText: targetText,
+          question: qText,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as AnalysisResult;
+        setAnalysis(data);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFileName(file.name);
+
+    let extracted = "";
+    if (file.type.startsWith("text/") || file.name.endsWith(".txt")) {
+      extracted = await file.text();
+    } else {
+      // Basic readable ASCII text extraction fallback for local PDFs/uploads in browser
+      const buf = await file.arrayBuffer();
+      const raw = new TextDecoder("utf-8", { fatal: false }).decode(buf);
+      const printable = raw.replace(/[^\x20-\x7E\n\r]/g, " ").replace(/\s{3,}/g, "\n");
+      extracted =
+        printable.trim().length > 40
+          ? printable.slice(0, 6000)
+          : `Uploaded file: ${file.name} (${file.type || "binary document"}).\nNote: Scanned image or compressed PDF detected — paste extracted OCR text below to query specific clauses.`;
+    }
+    setDocText(extracted);
+    await runAnalysis(file.name, extracted);
+    e.target.value = "";
+  };
+
+  return (
+    <div className="space-y-6 nyaya-enter">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#0F1E33]/10 pb-6">
+        <div className="space-y-1.5">
+          <div className="text-[12px] font-mono-meta text-[#7D5C1E]">
+            NYAYA Intelligence · Document Intelligence
+          </div>
+          <h1 className="font-editorial text-[32px] font-medium text-[#0F1E33]">
+            Analyse legal documents
+          </h1>
+          <p className="text-[14px] text-[#435166] max-w-2xl">
+            Extract dates, monetary amounts, clauses, and plain-language
+            summaries side by side with the source text, and ask grounded
+            questions.
+          </p>
+        </div>
+
+        <label className="h-10 px-4 rounded-lg bg-[#0F1E33] text-white text-[13px] font-medium inline-flex items-center gap-2 hover:bg-[#1A2F4D] cursor-pointer w-fit">
+          <Upload className="w-4 h-4" strokeWidth={1.5} />
+          Upload PDF / Image / Text
+          <input
+            type="file"
+            accept=".pdf,.txt,.png,.jpg,.jpeg"
+            onChange={handleFileUpload}
+            className="hidden"
+          />
+        </label>
+      </div>
+
+      {/* Sample Switcher */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[12px] text-[#6F7B8C]">Sample documents:</span>
+        {SAMPLE_DOCUMENTS.map((s) => (
+          <button
+            key={s.name}
+            type="button"
+            onClick={() => {
+              setFileName(s.name);
+              setDocText(s.text);
+              runAnalysis(s.name, s.text);
+            }}
+            className={`h-8 px-3 rounded-lg text-[12px] border cursor-pointer ${
+              fileName === s.name
+                ? "bg-[#0F1E33] text-white border-[#0F1E33]"
+                : "bg-white text-[#435166] border-[#0F1E33]/12 hover:bg-[#F3EFE6]"
+            }`}
+          >
+            {s.name}
+          </button>
+        ))}
+      </div>
+
+      {/* Side-by-Side Workspace */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Original Document */}
+        <div className="lg:col-span-6 nyaya-surface rounded-2xl p-5 sm:p-6 space-y-3 nyaya-shadow-sm">
+          <div className="flex items-center justify-between border-b border-[#0F1E33]/8 pb-3">
+            <div className="text-[14px] font-medium text-[#0F1E33] truncate">
+              Source text · {fileName}
+            </div>
+            <button
+              type="button"
+              onClick={() => runAnalysis(fileName, docText, question)}
+              disabled={loading}
+              className="h-8 px-3 rounded-lg bg-[#0F1E33] text-white text-[12px] font-medium cursor-pointer"
+            >
+              {loading ? "Analysing..." : "Run extraction"}
+            </button>
+          </div>
+          <textarea
+            rows={14}
+            value={docText}
+            onChange={(e) => setDocText(e.target.value)}
+            className="w-full p-3.5 rounded-xl border border-[#0F1E33]/12 bg-[#FAF8F4] font-mono-meta text-[12px] leading-relaxed text-[#0F1E33]"
+          />
+        </div>
+
+        {/* Analysis & Ask this Document */}
+        <div className="lg:col-span-6 space-y-5">
+          {!analysis ? (
+            <div className="nyaya-surface rounded-2xl p-8 text-center space-y-3 nyaya-shadow-sm">
+              <FileSearch
+                className="w-6 h-6 text-[#7D5C1E] mx-auto"
+                strokeWidth={1.5}
+              />
+              <div className="text-[15px] font-medium text-[#0F1E33]">
+                Ready to inspect {fileName}
+              </div>
+              <button
+                type="button"
+                onClick={() => runAnalysis(fileName, docText)}
+                className="h-9 px-4 rounded-lg bg-[#0F1E33] text-white text-[13px] font-medium cursor-pointer"
+              >
+                Extract dates, amounts & clauses
+              </button>
+            </div>
+          ) : (
+            <div className="nyaya-surface rounded-2xl p-5 sm:p-6 space-y-5 nyaya-shadow-sm">
+              <div>
+                <div className="text-[12px] font-mono-meta text-[#7D5C1E]">
+                  Classification
+                </div>
+                <div className="font-editorial text-[22px] font-medium text-[#0F1E33]">
+                  {analysis.classification}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="text-[13px] font-medium text-[#0F1E33]">
+                  Plain-language summary
+                </div>
+                <p className="text-[13px] text-[#435166] leading-relaxed">
+                  {analysis.plainLanguageSummary}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="rounded-xl bg-[#FAF8F4] border border-[#0F1E33]/10 p-3.5 space-y-2">
+                  <div className="text-[12px] font-medium text-[#0F1E33]">
+                    Dates extracted (confirm with original)
+                  </div>
+                  {analysis.datesExtracted.length === 0 ? (
+                    <div className="text-[12px] text-[#6F7B8C]">None detected</div>
+                  ) : (
+                    <ul className="space-y-1.5 text-[12px]">
+                      {analysis.datesExtracted.map((d) => (
+                        <li key={d.value} className="text-[#0F1E33]">
+                          <span className="font-mono-meta font-medium">
+                            {d.value}
+                          </span>
+                          <div className="text-[11px] text-[#9A580A]">
+                            Flagged for verification
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="rounded-xl bg-[#FAF8F4] border border-[#0F1E33]/10 p-3.5 space-y-2">
+                  <div className="text-[12px] font-medium text-[#0F1E33]">
+                    Monetary figures
+                  </div>
+                  {analysis.amountsExtracted.length === 0 ? (
+                    <div className="text-[12px] text-[#6F7B8C]">None detected</div>
+                  ) : (
+                    <ul className="space-y-1 text-[13px] font-mono-meta text-[#0F1E33]">
+                      {analysis.amountsExtracted.map((a) => (
+                        <li key={a}>{a}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+
+              {analysis.keyClauses.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[13px] font-medium text-[#0F1E33]">
+                    Key passages & clauses
+                  </div>
+                  <ul className="space-y-1.5 text-[12px] text-[#435166]">
+                    {analysis.keyClauses.map((c) => (
+                      <li
+                        key={c}
+                        className="rounded-lg bg-[#FAF8F4] border border-[#0F1E33]/8 px-3 py-2"
+                      >
+                        {c}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Ask this document */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  runAnalysis(fileName, docText, question);
+                }}
+                className="pt-3 border-t border-[#0F1E33]/8 space-y-2.5"
+              >
+                <label className="block text-[13px] font-medium text-[#0F1E33]">
+                  Ask this document
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    value={question}
+                    onChange={(e) => setQuestion(e.target.value)}
+                    placeholder="e.g., What is the returnable date or deposit refund window?"
+                    className="flex-1 h-9 px-3 rounded-lg border border-[#0F1E33]/14 bg-[#FAF8F4] text-[13px]"
+                  />
+                  <button
+                    type="submit"
+                    className="h-9 px-3.5 rounded-lg bg-[#0F1E33] text-white text-[13px] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    Ask
+                  </button>
+                </div>
+                {analysis.qaAnswer && (
+                  <div className="rounded-xl bg-[#F5EEDC]/60 border border-[#9A742B]/25 p-3.5 text-[13px] space-y-1.5">
+                    <div className="text-[#0F1E33]">
+                      {analysis.qaAnswer.answer}
+                    </div>
+                    {analysis.qaAnswer.passages.map((p) => (
+                      <div
+                        key={p}
+                        className="font-mono-meta text-[11px] text-[#7D5C1E]"
+                      >
+                        {p}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </form>
+
+              <div className="rounded-xl bg-[#FBF2E4] border border-[#9A580A]/20 p-3 text-[12px] text-[#7D4707] flex items-start gap-2">
+                <AlertTriangle
+                  className="w-4 h-4 shrink-0 mt-0.5"
+                  strokeWidth={1.5}
+                />
+                <span>{analysis.disclaimer}</span>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

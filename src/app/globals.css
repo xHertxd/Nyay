@@ -1,33 +1,32 @@
 @import "tailwindcss";
 
 :root {
-  --nyaya-ivory: #faf8f4;
+  --nyaya-ivory: #f7f6f2;
   --nyaya-paper: #ffffff;
-  --nyaya-stone: #f3efe6;
-  --nyaya-stone-hover: #ebe5d8;
-  --nyaya-navy: #0f1e33;
-  --nyaya-navy-deep: #13233a;
-  --nyaya-slate: #435166;
-  --nyaya-muted: #6f7b8c;
+  --nyaya-stone: #efede7;
+  --nyaya-stone-hover: #e7e4dc;
+  --nyaya-navy: #14243a;
+  --nyaya-ink: #15191f;
+  --nyaya-slate: #555961;
+  --nyaya-muted: #7c8088;
   --nyaya-gold: #9a742b;
-  --nyaya-gold-dark: #7d5c1e;
-  --nyaya-gold-tint: #f5eedc;
-  --nyaya-hairline: rgba(15, 30, 51, 0.09);
-  --nyaya-hairline-strong: rgba(15, 30, 51, 0.16);
+  --nyaya-gold-soft: #f5f0e3;
+  --nyaya-hairline: #e5e2da;
+  --nyaya-hairline-strong: #d4d0c5;
 
-  --nyaya-positive: #1e6b47;
-  --nyaya-positive-bg: #ecf5f0;
-  --nyaya-warning: #9a580a;
-  --nyaya-warning-bg: #fbf2e4;
+  --nyaya-positive: #2d6a4f;
+  --nyaya-positive-bg: #eef5f1;
+  --nyaya-warning: #8f530b;
+  --nyaya-warning-bg: #faf2e6;
   --nyaya-danger: #9e2a2b;
-  --nyaya-danger-bg: #fcedee;
+  --nyaya-danger-bg: #fbf0f0;
 
   --ease-nyaya: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @theme inline {
   --color-background: var(--nyaya-ivory);
-  --color-foreground: var(--nyaya-navy);
+  --color-foreground: var(--nyaya-ink);
   --font-sans: var(--font-instrument-sans);
   --font-serif: var(--font-newsreader);
   --font-mono: var(--font-jetbrains-mono);
@@ -39,13 +38,13 @@
 
 html {
   background-color: var(--nyaya-ivory);
-  color: var(--nyaya-navy);
+  color: var(--nyaya-ink);
   scroll-behavior: smooth;
 }
 
 body {
   background-color: var(--nyaya-ivory);
-  color: var(--nyaya-navy);
+  color: var(--nyaya-ink);
   font-family: var(--font-instrument-sans), -apple-system, BlinkMacSystemFont, sans-serif;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
@@ -65,7 +64,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Precision hairline surfaces */
+/* Minimal hairline surfaces — flat paper, zero decorative shadows */
 .nyaya-surface {
   background-color: var(--nyaya-paper);
   border: 1px solid var(--nyaya-hairline);
@@ -77,18 +76,17 @@ body {
 }
 
 .nyaya-shadow-sm {
-  box-shadow: 0 1px 2px rgba(15, 30, 51, 0.04);
+  box-shadow: 0 1px 2px rgba(20, 36, 58, 0.03);
 }
 
 .nyaya-shadow-float {
-  box-shadow: 0 10px 28px rgba(15, 30, 51, 0.07), 0 1px 3px rgba(15, 30, 51, 0.04);
+  box-shadow: 0 12px 32px rgba(20, 36, 58, 0.06), 0 1px 2px rgba(20, 36, 58, 0.04);
 }
 
-/* Subtle entrance transition */
 @keyframes nyayaFadeRise {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -97,16 +95,14 @@ body {
 }
 
 .nyaya-enter {
-  animation: nyayaFadeRise 320ms var(--ease-nyaya) both;
+  animation: nyayaFadeRise 260ms var(--ease-nyaya) both;
 }
 
-/* Accessible focus ring */
 :focus-visible {
   outline: 2px solid var(--nyaya-gold);
   outline-offset: 2px;
 }
 
-/* Custom subtle scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -117,10 +113,10 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(15, 30, 51, 0.14);
+  background: rgba(21, 25, 31, 0.14);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(15, 30, 51, 0.24);
+  background: rgba(21, 25, 31, 0.24);
 }
