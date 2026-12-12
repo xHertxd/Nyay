@@ -13,20 +13,24 @@ import {
   FileSearch,
   FolderKanban,
   Home,
-  KeyRound,
   LogIn,
+  LogOut,
   Menu,
   MessageSquare,
   MessageSquareText,
+  Monitor,
+  Moon,
   PenTool,
   RotateCcw,
   Settings,
   ShieldCheck,
+  Sun,
   UserCheck,
   UserPlus,
   X,
 } from "lucide-react";
 import { useNyaya } from "@/lib/nyaya-context";
+import { useTheme, type ThemePreference } from "@/lib/theme-context";
 import { formatDateTime } from "@/lib/format";
 
 function getInitials(name: string): string {
@@ -40,10 +44,13 @@ function getInitials(name: string): string {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const {
-    state,
+    isAuthenticated,
+    isAdminSession,
+    emailAndPhoneVerified,
     activeUser,
+    signedInAccounts,
     activeStaffGrant,
-    lockStaffAccess,
+    signOut,
     switchActiveUser,
     unreadNotificationsCount,
     myNotifications,
@@ -54,13 +61,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     dockerDbReady,
   } = useNyaya();
 
+  const { theme, resolvedTheme, setTheme } = useTheme();
   const [notifOpen, setNotifOpen] = useState(false);
+
+  const themeOptions: {
+    id: ThemePreference;
+    label: string;
+    icon: typeof Monitor;
+  }[] = [
+    { id: "system", label: "System", icon: Monitor },
+    { id: "light", label: "Light", icon: Sun },
+    { id: "dark", label: "Dark", icon: Moon },
+  ];
   const [accountOpen, setAccountOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
-  const isLawyer = activeUser.role === "lawyer";
+  const isLawyer = !isAdminSession && isAuthenticated && activeUser.role === "lawyer";
 
-  const sidebarSections = isLawyer
+  const sidebarSections = isAdminSession
+    ? [
+        {
+          label: "Governance",
+          items: [
+            { href: "/admin", label: "Operations Console", icon: ShieldCheck },
+          ],
+        },
+      ]
+    : isLawyer
     ? [
         {
           label: "Chambers",
@@ -81,15 +108,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         },
       ]
     : [
-        {
-          label: "Member",
-          items: [
-            { href: "/dashboard", label: "Overview", icon: Home },
-            { href: "/citizen", label: "Legal requests", icon: UserCheck },
-            { href: "/cases", label: "CaseLink", icon: FolderKanban },
-            { href: "/forum", label: "Legal forum", icon: MessageSquare },
-          ],
-        },
+          {
+            label: "Member",
+            items: [
+              { href: "/dashboard", label: "Overview", icon: Home },
+              { href: "/connect", label: "Find advocates", icon: Briefcase },
+              { href: "/citizen", label: "Offers & CaseLink", icon: UserCheck },
+              { href: "/cases", label: "My cases", icon: FolderKanban },
+              { href: "/forum", label: "Legal forum", icon: MessageSquare },
+            ],
+          },
         {
           label: "Tools",
           items: [
@@ -99,25 +127,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             { href: "/navigator", label: "Justice navigator", icon: BookOpen },
           ],
         },
-        ...(activeStaffGrant
-          ? [
-              {
-                label: "Staff Access",
-                items: [
-                  {
-                    href: "/admin",
-                    label: activeStaffGrant.isMainAdmin
-                      ? "Main Admin Console"
-                      : "Staff Console",
-                    icon: ShieldCheck,
-                  },
-                ],
-              },
-            ]
-          : []),
       ];
 
-  const mobileBottomItems = isLawyer
+  const mobileBottomItems = isAdminSession
+    ? [{ href: "/admin", label: "Console", icon: ShieldCheck }]
+    : isLawyer
     ? [
         { href: "/lawyer", label: "Hub", icon: Briefcase },
         { href: "/lawyer/discover", label: "Discover", icon: Compass },
@@ -139,31 +153,43 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
-  const aadhaarName =
-    activeUser.aadhaarMatchedName ||
-    activeUser.fullName.replace(/^Adv\.\s*/i, "");
+  const aadhaarName = isAdminSession
+    ? activeStaffGrant?.employeeName ?? "NYAY Staff"
+    : !isAuthenticated
+    ? "Guest"
+    : activeUser.aadhaarMatchedName || activeUser.fullName.replace(/^Adv\.\s*/i, "");
   const initials = getInitials(aadhaarName);
 
   const renderSidebarLinks = (onNavigate?: () => void) => (
     <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
       <div
         className={`mx-1 px-2.5 py-2 rounded-lg border text-[12px] ${
-          isLawyer
+          isLawyer || isAdminSession
             ? "bg-[#1B2F4B] border-white/10 text-white/90"
             : "bg-white border-[#E5E2DA] text-[#15191F]"
         }`}
       >
         <div className="font-medium">
-          {isLawyer ? "Advocate Chambers" : "Member Workspace"}
+          {isAdminSession
+            ? "NYAY Governance"
+            : isLawyer
+            ? "Advocate Chambers"
+            : isAuthenticated
+            ? "Member Workspace"
+            : "NYAY Portal"}
         </div>
         <div
           className={`text-[11px] font-mono-meta mt-0.5 ${
-            isLawyer ? "text-[#CBD5E1]" : "text-[#7C8088]"
+            isLawyer || isAdminSession ? "text-[#CBD5E1]" : "text-[#7C8088]"
           }`}
         >
-          {isLawyer
-            ? activeUser.barCouncilId || "Bar verified"
-            : `Aadhaar · ${activeUser.aadhaarLast4 || "4821"}`}
+          {isAdminSession
+            ? activeStaffGrant?.designation ?? "Staff"
+            : isLawyer
+            ? `${activeUser.uniqueCode || "AD"} · ${activeUser.barCouncilId || "Advocate"}`
+            : isAuthenticated
+            ? `${activeUser.uniqueCode || "CA"} · Aadhaar ${activeUser.aadhaarLast4 || "XXXX"}`
+            : "Sign in required"}
         </div>
       </div>
 
@@ -369,27 +395,64 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </div>
 
-            {/* Top-Right Corner: Login, Create Account, Notifications & Account Icon Holder */}
+            {/* Top-Right Corner: Theme Switcher, Auth/Account Controls */}
             <div className="flex items-center gap-2 shrink-0">
-              <div className="hidden md:flex items-center gap-1 mr-1">
-                <Link
-                  href="/auth?mode=login"
-                  className="h-8 px-3 rounded-full text-[12px] font-medium text-[#555961] hover:text-[#15191F] hover:bg-[#EFEDE7] transition-colors inline-flex items-center gap-1.5"
-                >
-                  <LogIn className="w-3.5 h-3.5" strokeWidth={1.5} />
-                  Log in
-                </Link>
-                <Link
-                  href="/auth?mode=create"
-                  className="h-8 px-3 rounded-full border border-[#E5E2DA] bg-white hover:bg-[#EFEDE7] text-[12px] font-medium text-[#15191F] transition-colors inline-flex items-center gap-1.5"
-                >
-                  <UserPlus className="w-3.5 h-3.5" strokeWidth={1.5} />
-                  Create account
-                </Link>
+              {/* 3-option Theme Selector: System / Light / Dark */}
+              <div
+                role="group"
+                aria-label="Theme preference"
+                className="hidden sm:inline-flex items-center h-8 p-0.5 rounded-full border border-[#E5E2DA] bg-white"
+              >
+                {themeOptions.map((opt) => {
+                  const Icon = opt.icon;
+                  const active = theme === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setTheme(opt.id)}
+                      title={
+                        opt.id === "system"
+                          ? `System (${resolvedTheme})`
+                          : `${opt.label} theme`
+                      }
+                      aria-label={opt.label}
+                      aria-pressed={active}
+                      className={`h-7 px-2 rounded-full text-[11px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                        active
+                          ? "bg-[#14243A] text-white"
+                          : "text-[#7C8088] hover:text-[#15191F]"
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" strokeWidth={1.6} />
+                      <span className="hidden lg:inline">{opt.label}</span>
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* Notification Trigger */}
-              <div className="relative">
+              {!isAuthenticated ? (
+                <div className="flex items-center gap-1.5">
+                  <Link
+                    href="/auth?mode=login"
+                    className="h-8 px-3 rounded-full text-[12px] font-medium text-[#555961] hover:text-[#15191F] hover:bg-[#EFEDE7] transition-colors inline-flex items-center gap-1.5"
+                  >
+                    <LogIn className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    Log in
+                  </Link>
+                  <Link
+                    href="/auth?mode=create"
+                    className="h-8 px-3 rounded-full border border-[#E5E2DA] bg-white hover:bg-[#EFEDE7] text-[12px] font-medium text-[#15191F] transition-colors inline-flex items-center gap-1.5"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    Create account
+                  </Link>
+                </div>
+              ) : (
+                <>
+                  {/* Notification Trigger (Citizen & Advocate sessions) */}
+                  {!isAdminSession && (
+                    <div className="relative">
                 <button
                   type="button"
                   aria-label="Notifications"
@@ -484,242 +547,380 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </div>
                   </>
                 )}
-              </div>
+                    </div>
+                  )}
 
-              {/* Top-Right Account Icon Holder (Aadhaar-Matched Name) */}
-              <div className="relative">
-                <button
-                  type="button"
-                  aria-label="Account menu"
-                  onClick={() => {
-                    setAccountOpen((v) => !v);
-                    setNotifOpen(false);
-                  }}
-                  className="h-9 pl-1.5 pr-2.5 rounded-full border border-[#E5E2DA] bg-white hover:bg-[#EFEDE7] transition-colors inline-flex items-center gap-2.5 cursor-pointer"
-                >
-                  <span className="relative w-6 h-6 rounded-full bg-[#14243A] text-white text-[11px] font-medium inline-flex items-center justify-center shrink-0">
-                    {initials}
-                    <span
-                      title={
-                        activeUser.aadhaarVerified
-                          ? "Aadhaar name matched"
-                          : activeUser.verificationStatus === "rejected"
-                          ? "Verification rejected"
-                          : "Pending admin verification"
-                      }
-                      className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
-                        activeUser.aadhaarVerified
-                          ? "bg-[#2D6A4F]"
-                          : activeUser.verificationStatus === "rejected"
-                          ? "bg-[#9E2A2B]"
-                          : "bg-[#9A742B]"
-                      }`}
-                    />
-                  </span>
-                  <span className="hidden sm:flex flex-col items-start leading-none text-left">
-                    <span className="text-[12px] font-medium text-[#15191F] max-w-[140px] truncate">
-                      {aadhaarName}
-                    </span>
-                    <span className="text-[10px] font-mono-meta text-[#7C8088] mt-0.5">
-                      Aadhaar · {activeUser.aadhaarLast4 || "4821"}
-                    </span>
-                  </span>
-                  <ChevronDown
-                    className="w-3.5 h-3.5 text-[#7C8088]"
-                    strokeWidth={1.5}
-                  />
-                </button>
-
-                {accountOpen && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-30"
-                      onClick={() => setAccountOpen(false)}
-                    />
-                    <div className="nyaya-pop absolute right-0 mt-2 w-[320px] z-40 rounded-xl bg-white border border-[#E5E2DA] nyaya-shadow-float overflow-hidden">
-                      {/* Aadhaar Verified Identity Summary */}
-                      <div className="px-4 py-3.5 border-b border-[#E5E2DA] bg-[#F7F6F2]/70 space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] text-[#7C8088]">
-                            Account ·{" "}
-                            {activeUser.role === "lawyer"
-                              ? "Advocate"
-                              : "Citizen"}
-                          </span>
-                          <span
-                            className={`inline-flex items-center gap-1 text-[11px] font-medium ${
-                              activeUser.aadhaarVerified
-                                ? "text-[#2D6A4F]"
-                                : activeUser.verificationStatus === "rejected"
-                                ? "text-[#9E2A2B]"
-                                : "text-[#8F530B]"
-                            }`}
-                          >
-                            <ShieldCheck
-                              className="w-3.5 h-3.5"
-                              strokeWidth={1.5}
-                            />
-                            {activeUser.aadhaarVerified
-                              ? "Aadhaar matched"
+                  {/* Top-Right Account Icon Holder */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      aria-label="Account menu"
+                      onClick={() => {
+                        setAccountOpen((v) => !v);
+                        setNotifOpen(false);
+                      }}
+                      className="h-9 pl-1.5 pr-2.5 rounded-full border border-[#E5E2DA] bg-white hover:bg-[#EFEDE7] transition-colors inline-flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <span className="relative w-6 h-6 rounded-full bg-[#14243A] text-white text-[11px] font-medium inline-flex items-center justify-center shrink-0">
+                        {initials}
+                        <span
+                          title={
+                            isAdminSession
+                              ? activeStaffGrant?.designation
+                              : activeUser.aadhaarVerified
+                              ? "Aadhaar name matched"
                               : activeUser.verificationStatus === "rejected"
-                              ? "Rejected"
-                              : "Pending inspection"}
-                          </span>
-                        </div>
-                        <div className="text-[14px] font-medium text-[#15191F]">
+                              ? "Verification rejected"
+                              : "Pending verification"
+                          }
+                          className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                            isAdminSession
+                              ? "bg-[#9A742B]"
+                              : activeUser.aadhaarVerified
+                              ? "bg-[#2D6A4F]"
+                              : activeUser.verificationStatus === "rejected"
+                              ? "bg-[#9E2A2B]"
+                              : "bg-[#9A742B]"
+                          }`}
+                        />
+                      </span>
+                      <span className="hidden sm:flex flex-col items-start leading-none text-left">
+                        <span className="text-[12px] font-medium text-[#15191F] max-w-[140px] truncate">
                           {aadhaarName}
-                        </div>
-                        <div className="font-mono-meta text-[11px] text-[#7C8088]">
-                          Aadhaar XXXX XXXX {activeUser.aadhaarLast4 || "4821"}
-                          {activeUser.barCouncilId
-                            ? ` · Bar ${activeUser.barCouncilId}`
-                            : ""}
-                        </div>
+                        </span>
+                        <span className="text-[10px] font-mono-meta text-[#7C8088] mt-0.5">
+                          {isAdminSession
+                            ? activeStaffGrant?.accessCode
+                            : activeUser.uniqueCode
+                            ? `${activeUser.uniqueCode} · ${
+                                activeUser.role === "lawyer" ? "Advocate" : "Citizen"
+                              }`
+                            : `Aadhaar · ${activeUser.aadhaarLast4 || "XXXX"}`}
+                        </span>
+                      </span>
+                      <ChevronDown
+                        className="w-3.5 h-3.5 text-[#7C8088]"
+                        strokeWidth={1.5}
+                      />
+                    </button>
 
-                        {activeStaffGrant && (
-                          <div className="pt-2 mt-1 border-t border-[#E5E2DA] flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-medium text-[#9A742B] inline-flex items-center gap-1 truncate">
-                              <KeyRound className="w-3 h-3 shrink-0" strokeWidth={1.5} />
-                              {activeStaffGrant.designation}
-                            </span>
+                    {accountOpen && (
+                      <>
+                        <div
+                          className="fixed inset-0 z-30"
+                          onClick={() => setAccountOpen(false)}
+                        />
+                        <div className="nyaya-pop absolute right-0 mt-2 w-[310px] z-40 rounded-xl bg-white border border-[#E5E2DA] nyaya-shadow-float overflow-hidden">
+                          {/* Active Identity Summary */}
+                          <div className="px-4 py-3.5 border-b border-[#E5E2DA] bg-[#F7F6F2]/70 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] text-[#7C8088]">
+                                {isAdminSession
+                                  ? `Staff · ${activeStaffGrant?.designation}`
+                                  : `Account · ${
+                                      activeUser.role === "lawyer"
+                                        ? "Advocate"
+                                        : "Citizen"
+                                    }`}
+                              </span>
+                              {!isAdminSession && (
+                                <span
+                                  className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                                    activeUser.aadhaarVerified
+                                      ? "text-[#2D6A4F]"
+                                      : activeUser.verificationStatus === "rejected"
+                                      ? "text-[#9E2A2B]"
+                                      : "text-[#8F530B]"
+                                  }`}
+                                >
+                                  <ShieldCheck
+                                    className="w-3.5 h-3.5"
+                                    strokeWidth={1.5}
+                                  />
+                                  {activeUser.aadhaarVerified
+                                    ? "Aadhaar matched"
+                                    : activeUser.verificationStatus === "rejected"
+                                    ? "Rejected"
+                                    : "Pending inspection"}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[14px] font-medium text-[#15191F]">
+                              {aadhaarName}
+                            </div>
+                            <div className="font-mono-meta text-[11px] text-[#7C8088]">
+                              {isAdminSession
+                                ? `Staff ID · ${activeStaffGrant?.accessCode}`
+                                : `${
+                                    activeUser.uniqueCode
+                                      ? `ID ${activeUser.uniqueCode} · `
+                                      : ""
+                                  }Aadhaar XXXX XXXX ${
+                                    activeUser.aadhaarLast4 || "XXXX"
+                                  }${
+                                    activeUser.barCouncilId
+                                      ? ` · Bar ${activeUser.barCouncilId}`
+                                      : ""
+                                  }`}
+                            </div>
+                          </div>
+
+                          {/* Signed-in Account Menu Actions */}
+                          <div className="p-1.5 border-b border-[#E5E2DA] space-y-0.5">
+                            {isAdminSession ? (
+                              <Link
+                                href="/admin"
+                                onClick={() => setAccountOpen(false)}
+                                className="w-full px-2.5 py-2 rounded-lg flex items-center gap-2.5 text-[13px] font-medium text-[#15191F] hover:bg-[#F7F6F2] transition-colors"
+                              >
+                                <ShieldCheck
+                                  className="w-4 h-4 text-[#9A742B]"
+                                  strokeWidth={1.5}
+                                />
+                                <span>Operations Console</span>
+                              </Link>
+                            ) : (
+                              <Link
+                                href="/auth?mode=manage"
+                                onClick={() => setAccountOpen(false)}
+                                className="w-full px-2.5 py-2 rounded-lg flex items-center gap-2.5 text-[13px] font-medium text-[#15191F] hover:bg-[#F7F6F2] transition-colors"
+                              >
+                                <Settings
+                                  className="w-4 h-4 text-[#555961]"
+                                  strokeWidth={1.5}
+                                />
+                                <span>Account management</span>
+                              </Link>
+                            )}
+                            <Link
+                              href="/auth?mode=login"
+                              onClick={() => setAccountOpen(false)}
+                              className="w-full px-2.5 py-2 rounded-lg flex items-center gap-2.5 text-[13px] font-medium text-[#15191F] hover:bg-[#F7F6F2] transition-colors"
+                            >
+                              <UserPlus
+                                className="w-4 h-4 text-[#555961]"
+                                strokeWidth={1.5}
+                              />
+                              <span>Add another account</span>
+                            </Link>
+                          </div>
+
+                          {/* Isolated Accounts Added to This Session (only when >1 added) */}
+                          {signedInAccounts.length > 1 && (
+                            <div className="p-1.5 border-b border-[#E5E2DA] space-y-0.5 max-h-[180px] overflow-y-auto">
+                              <div className="px-2.5 py-1 text-[11px] text-[#7C8088]">
+                                Your signed-in profiles (isolated)
+                              </div>
+                              {signedInAccounts.map((p) => {
+                                const selected =
+                                  !isAdminSession && p.id === activeUser.id;
+                                const pAadhaar =
+                                  p.aadhaarMatchedName ||
+                                  p.fullName.replace(/^Adv\.\s*/i, "");
+                                return (
+                                  <button
+                                    key={p.id}
+                                    type="button"
+                                    onClick={() => {
+                                      switchActiveUser(p.id);
+                                      setAccountOpen(false);
+                                    }}
+                                    className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                      selected
+                                        ? "bg-[#F7F6F2] text-[#15191F]"
+                                        : "hover:bg-[#F7F6F2]/60 text-[#555961]"
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                      <span className="w-6 h-6 rounded-full bg-[#EFEDE7] text-[#14243A] text-[10px] font-medium inline-flex items-center justify-center shrink-0">
+                                        {getInitials(pAadhaar)}
+                                      </span>
+                                      <div className="min-w-0">
+                                        <div className="text-[13px] font-medium text-[#15191F] truncate">
+                                          {pAadhaar}
+                                        </div>
+                                        <div className="text-[11px] text-[#7C8088] truncate">
+                                          {p.role === "citizen"
+                                            ? `Citizen · Aadhaar ${p.aadhaarLast4}`
+                                            : `Advocate · ${p.barCouncilId}`}
+                                        </div>
+                                      </div>
+                                    </div>
+                                    {selected && (
+                                      <Check
+                                        className="w-3.5 h-3.5 text-[#9A742B] shrink-0"
+                                        strokeWidth={1.75}
+                                      />
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {/* Theme Preference (System / Light / Dark) */}
+                          <div className="px-3.5 py-2.5 border-b border-[#E5E2DA] space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px] text-[#7C8088]">
+                              <span>Theme</span>
+                              <span className="font-mono-meta">
+                                {theme === "system"
+                                  ? `System · ${resolvedTheme}`
+                                  : theme}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-3 gap-1">
+                              {themeOptions.map((opt) => {
+                                const Icon = opt.icon;
+                                const active = theme === opt.id;
+                                return (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => setTheme(opt.id)}
+                                    className={`h-7 rounded-md text-[11px] font-medium inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                                      active
+                                        ? "bg-[#14243A] text-white"
+                                        : "border border-[#E5E2DA] bg-[#F7F6F2] text-[#555961] hover:text-[#15191F]"
+                                    }`}
+                                  >
+                                    <Icon className="w-3 h-3" strokeWidth={1.6} />
+                                    {opt.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div className="px-3.5 py-2.5 flex items-center justify-between text-[12px] text-[#555961]">
                             <button
                               type="button"
                               onClick={() => {
-                                lockStaffAccess();
+                                signOut();
                                 setAccountOpen(false);
                               }}
-                              className="text-[11px] text-[#7C8088] hover:text-[#15191F] cursor-pointer shrink-0"
+                              className="inline-flex items-center gap-1.5 text-[#15191F] hover:text-[#9E2A2B] font-medium cursor-pointer"
                             >
-                              Lock admin
+                              <LogOut className="w-3.5 h-3.5" strokeWidth={1.5} />
+                              Sign out
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                resetAllData();
+                                setAccountOpen(false);
+                              }}
+                              className="inline-flex items-center gap-1 text-[#7C8088] hover:text-[#15191F] cursor-pointer"
+                            >
+                              <RotateCcw className="w-3 h-3" strokeWidth={1.5} />
+                              Reset
                             </button>
                           </div>
-                        )}
-                      </div>
-
-                      {/* Primary Top-Right Account Actions: Login, Create Account, Account Management */}
-                      <div className="p-1.5 border-b border-[#E5E2DA] space-y-0.5">
-                        <Link
-                          href="/auth?mode=login"
-                          onClick={() => setAccountOpen(false)}
-                          className="w-full px-2.5 py-2 rounded-lg flex items-center gap-2.5 text-[13px] font-medium text-[#15191F] hover:bg-[#F7F6F2] transition-colors"
-                        >
-                          <LogIn className="w-4 h-4 text-[#555961]" strokeWidth={1.5} />
-                          <span>Log in / Citizen admin code</span>
-                        </Link>
-                        <Link
-                          href="/auth?mode=create"
-                          onClick={() => setAccountOpen(false)}
-                          className="w-full px-2.5 py-2 rounded-lg flex items-center gap-2.5 text-[13px] font-medium text-[#15191F] hover:bg-[#F7F6F2] transition-colors"
-                        >
-                          <UserPlus className="w-4 h-4 text-[#555961]" strokeWidth={1.5} />
-                          <span>Create new account</span>
-                        </Link>
-                        <Link
-                          href="/auth?mode=manage"
-                          onClick={() => setAccountOpen(false)}
-                          className="w-full px-2.5 py-2 rounded-lg flex items-center gap-2.5 text-[13px] font-medium text-[#15191F] hover:bg-[#F7F6F2] transition-colors"
-                        >
-                          <Settings className="w-4 h-4 text-[#555961]" strokeWidth={1.5} />
-                          <span>Account management</span>
-                        </Link>
-                        {activeStaffGrant && (
-                          <Link
-                            href="/admin"
-                            onClick={() => setAccountOpen(false)}
-                            className="w-full px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 text-[13px] font-medium text-[#14243A] bg-[#F5F0E3]/60 hover:bg-[#F5F0E3] transition-colors"
-                          >
-                            <span className="inline-flex items-center gap-2.5">
-                              <ShieldCheck className="w-4 h-4 text-[#9A742B]" strokeWidth={1.5} />
-                              <span>Open Admin Console</span>
-                            </span>
-                            <span className="text-[11px] font-mono-meta text-[#9A742B]">
-                              Active
-                            </span>
-                          </Link>
-                        )}
-                      </div>
-
-                      {/* Quick Profile Switcher */}
-                      <div className="p-1.5 space-y-0.5 max-h-[210px] overflow-y-auto">
-                        <div className="px-2.5 py-1 text-[11px] text-[#7C8088]">
-                          Quick switch profile
                         </div>
-                        {state.profiles.map((p) => {
-                          const selected = p.id === activeUser.id;
-                          const pAadhaar =
-                            p.aadhaarMatchedName ||
-                            p.fullName.replace(/^Adv\.\s*/i, "");
-                          return (
-                            <button
-                              key={p.id}
-                              type="button"
-                              onClick={() => {
-                                switchActiveUser(p.id);
-                                setAccountOpen(false);
-                              }}
-                              className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                                selected
-                                  ? "bg-[#F7F6F2] text-[#15191F]"
-                                  : "hover:bg-[#F7F6F2]/60 text-[#555961]"
-                              }`}
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <span className="w-6 h-6 rounded-full bg-[#EFEDE7] text-[#14243A] text-[10px] font-medium inline-flex items-center justify-center shrink-0">
-                                  {getInitials(pAadhaar)}
-                                </span>
-                                <div className="min-w-0">
-                                  <div className="text-[13px] font-medium text-[#15191F] truncate">
-                                    {pAadhaar}
-                                  </div>
-                                  <div className="text-[11px] text-[#7C8088] truncate">
-                                    {p.role === "citizen"
-                                      ? `Citizen · Aadhaar ${p.aadhaarLast4}`
-                                      : `Advocate · ${p.barCouncilId}`}
-                                  </div>
-                                </div>
-                              </div>
-                              {selected && (
-                                <Check
-                                  className="w-3.5 h-3.5 text-[#9A742B] shrink-0"
-                                  strokeWidth={1.75}
-                                />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      <div className="px-3.5 py-2.5 border-t border-[#E5E2DA] flex items-center justify-between text-[12px] text-[#555961]">
-                        <Link
-                          href="/auth?mode=manage"
-                          onClick={() => setAccountOpen(false)}
-                          className="hover:text-[#15191F] font-medium"
-                        >
-                          Manage Aadhaar details
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            resetAllData();
-                            setAccountOpen(false);
-                          }}
-                          className="inline-flex items-center gap-1 text-[#7C8088] hover:text-[#15191F] cursor-pointer"
-                        >
-                          <RotateCcw className="w-3 h-3" strokeWidth={1.5} />
-                          Reset
-                        </button>
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
+                      </>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </header>
 
         {/* Main Content */}
         <main className="flex-1 w-full max-w-[1120px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 pb-24 md:pb-14">
-          {children}
+          {isAdminSession &&
+          pathname !== "/admin" &&
+          pathname !== "/auth" &&
+          pathname !== "/" ? (
+            <div className="max-w-xl mx-auto my-12 nyaya-surface rounded-xl p-6 space-y-4">
+              <div className="text-[12px] text-[#9A742B] font-medium">
+                Account Isolation Policy
+              </div>
+              <h1 className="font-editorial text-[26px] font-normal text-[#15191F]">
+                Staff accounts operate only in Governance
+              </h1>
+              <p className="text-[14px] text-[#555961]">
+                You are signed in as{" "}
+                <span className="font-medium text-[#15191F]">
+                  {activeStaffGrant?.employeeName} ({activeStaffGrant?.designation})
+                </span>
+                . Administrative accounts cannot act as Citizens or Advocates.
+              </p>
+              <div className="flex flex-wrap gap-2.5 pt-1">
+                <Link
+                  href="/admin"
+                  className="h-9 px-4 rounded-lg bg-[#14243A] text-white text-[13px] font-medium inline-flex items-center"
+                >
+                  Open Operations Console
+                </Link>
+                <Link
+                  href="/auth?mode=login"
+                  className="h-9 px-4 rounded-lg border border-[#E5E2DA] bg-white text-[13px] font-medium text-[#15191F] inline-flex items-center"
+                >
+                  Add separate personal account
+                </Link>
+              </div>
+            </div>
+          ) : isAuthenticated &&
+            !isAdminSession &&
+            !emailAndPhoneVerified &&
+            pathname !== "/" &&
+            pathname !== "/auth" &&
+            pathname !== "/connect" &&
+            pathname !== "/navigator" ? (
+            <div className="max-w-xl mx-auto my-12 nyaya-surface rounded-xl p-6 space-y-4">
+              <div className="text-[12px] text-[#9E2A2B] font-medium">
+                Email & Mobile OTP Verification Required
+              </div>
+              <h1 className="font-editorial text-[26px] font-normal text-[#15191F]">
+                Complete contact verification to continue
+              </h1>
+              <p className="text-[14px] text-[#555961]">
+                Accounts with an unverified email or phone number cannot access
+                Case Offers, CaseLink connections, or case workspaces. Verify
+                both via OTP in Account Management.
+              </p>
+              <Link
+                href="/auth?mode=manage"
+                className="h-9 px-4 rounded-lg bg-[#14243A] text-white text-[13px] font-medium inline-flex items-center"
+              >
+                Verify Email & Phone OTP →
+              </Link>
+            </div>
+          ) : !isAuthenticated &&
+            pathname !== "/" &&
+            pathname !== "/auth" &&
+            pathname !== "/connect" &&
+            pathname !== "/navigator" &&
+            !pathname.startsWith("/lawyer/") ? (
+            <div className="max-w-xl mx-auto my-12 nyaya-surface rounded-xl p-6 space-y-4">
+              <div className="text-[12px] text-[#9A742B] font-medium">
+                Sign in required
+              </div>
+              <h1 className="font-editorial text-[26px] font-normal text-[#15191F]">
+                Access requires a NYAY account
+              </h1>
+              <p className="text-[14px] text-[#555961]">
+                Sign in or create a verified NYAY profile to access this
+                workspace.
+              </p>
+              <div className="flex gap-2.5">
+                <Link
+                  href="/auth?mode=login"
+                  className="h-9 px-4 rounded-lg bg-[#14243A] text-white text-[13px] font-medium inline-flex items-center"
+                >
+                  Log in
+                </Link>
+                <Link
+                  href="/auth?mode=create"
+                  className="h-9 px-4 rounded-lg border border-[#E5E2DA] bg-white text-[13px] font-medium text-[#15191F] inline-flex items-center"
+                >
+                  Create account
+                </Link>
+              </div>
+            </div>
+          ) : (
+            children
+          )}
         </main>
 
         {/* Footer */}

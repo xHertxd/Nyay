@@ -8,18 +8,20 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import { createInitialNyayaState, DEMO_USERS } from "@/lib/demo-seed";
+import { createInitialNyayaState } from "@/lib/demo-seed";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import type {
   CaseAttachment,
   CaseHearing,
   CaseMessage,
   CaseNotification,
+  CaseParticipant,
   CaseReminder,
   CaseStatus,
   CaseTimelineEvent,
   CaseUpdate,
   CaseWorkspace,
+  ConnectionStatus,
   DateConfirmation,
   DateSource,
   DocumentCategory,
@@ -75,7 +77,13 @@ export interface NyayaContextValue {
   hydrated: boolean;
   supabaseReady: boolean;
   dockerDbReady: boolean;
+  isAuthenticated: boolean;
+  isAdminSession: boolean;
+  emailAndPhoneVerified: boolean;
   activeUser: UserProfile;
+  refreshServerState: () => Promise<void>;
+  syncCaseFromServer: (caseId: string) => Promise<void>;
+  signedInAccounts: UserProfile[];
   activeStaffGrant: StaffAccessGrant | null;
   hasStaffPermission: (perm: StaffPermission) => boolean;
   unreadNotificationsCount: number;
@@ -83,28 +91,23 @@ export interface NyayaContextValue {
 
   // Account & staff RBAC actions
   switchActiveUser: (userId: string) => void;
+  switchRandomLawyerFromCitizen: () => UserProfile | null;
+  signOut: () => void;
   loginAccount: (input: {
-    userId?: string;
-    aadhaarName?: string;
-    aadhaarLast4?: string;
-    staffAccessCode?: string;
+    identifier: string;
+    secret: string;
   }) => {
     ok: boolean;
     error?: string;
+    kind?: "user" | "admin";
     user?: UserProfile;
     staffGrant?: StaffAccessGrant | null;
   };
-  unlockStaffAccess: (accessCode: string) => {
-    ok: boolean;
-    error?: string;
-    grant?: StaffAccessGrant;
-  };
-  lockStaffAccess: () => void;
   createStaffAccessGrant: (input: {
     employeeName: string;
     designation: string;
     accessCode: string;
-    assignedCitizenId: string;
+    password: string;
     permissions: StaffPermission[];
   }) => { ok: boolean; error?: string; grant?: StaffAccessGrant };
   updateStaffAccessGrant: (
@@ -112,8 +115,8 @@ export interface NyayaContextValue {
     patch: {
       permissions?: StaffPermission[];
       accessCode?: string;
+      password?: string;
       isActive?: boolean;
-      assignedCitizenId?: string;
     }
   ) => { ok: boolean; error?: string };
   deleteForumPostByStaff: (postId: string) => void;
@@ -226,10 +229,6 @@ export interface NyayaContextValue {
   markNotificationRead: (notificationId: string) => void;
   markAllNotificationsRead: () => void;
 
-  // 10-step Demo Mode runner
-  executeDemoStep: (step: number) => { message: string; caseId?: string };
-  resetDemoScenario: () => void;
-
   // Community Forum & Direct Messages
   createForumPost: (input: {
     title: string;
@@ -237,13 +236,31 @@ export interface NyayaContextValue {
     jurisdictionCity: string;
     body: string;
     isAnonymous: boolean;
+    flair?: string;
+    isNsfw?: boolean;
   }) => ForumPost;
+  updateForumPost: (
+    postId: string,
+    patch: {
+      title?: string;
+      category?: string;
+      jurisdictionCity?: string;
+      body?: string;
+      isAnonymous?: boolean;
+      flair?: string;
+      isNsfw?: boolean;
+      isResolved?: boolean;
+      isLocked?: boolean;
+    }
+  ) => { ok: boolean; error?: string };
+  deleteForumPost: (postId: string) => { ok: boolean; error?: string };
   toggleForumPostHelpful: (postId: string) => void;
   addForumComment: (
     postId: string,
     body: string,
     parentCommentId?: string | null
   ) => ForumComment | null;
+  deleteForumComment: (commentId: string) => void;
   toggleForumCommentHelpful: (commentId: string) => void;
   sendForumDirectMessage: (input: {
     recipientId: string;
@@ -256,12 +273,14 @@ export interface NyayaContextValue {
     aadhaarMatchedName: string;
     aadhaarLast4: string;
     city?: string;
+    password?: string;
   }) => void;
   createAccountWithVerification: (input: {
     role: UserRole;
     aadhaarMatchedName: string;
     aadhaarLast4: string;
     city: string;
+    password: string;
     aadhaarDocument: VerificationDocumentUpload;
     stateBarCouncil?: string;
     barCouncilId?: string;
@@ -285,6 +304,268 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [dockerDbReady, setDockerDbReady] = useState(false);
 
+  const refreshServerState = useCallback(async () => {
+    try {
+      const [acctRes, sessRes, casesRes] = await Promise.all([
+        fetch("/api/accounts"),
+        fetch("/api/auth/session"),
+        fetch("/api/cases").catch(() => null),
+      ]);
+      const acctData = acctRes.ok ? await acctRes.json() : null;
+      const sessData = sessRes.ok ? await sessRes.json() : null;
+      const casesData = casesRes && casesRes.ok ? await casesRes.json() : null;
+      if (!acctData || !acctData.connected) return;
+      setDockerDbReady(true);
+      setState((prev) => {
+        const nextProfiles: UserProfile[] = Array.isArray(acctData.profiles)
+          ? acctData.profiles
+          : prev.profiles;
+        let nextKind = prev.activeSessionKind;
+        let nextUserId = prev.activeUserId;
+        let nextStaffId = prev.activeStaffGrantId;
+        let nextSignedIn = prev.signedInUserIds;
+
+        if (sessData?.connected) {
+          if (sessData.authenticated && sessData.kind === "admin" && sessData.adminGrant) {
+            nextKind = "admin";
+            nextUserId = "__admin_session__";
+            nextStaffId = sessData.adminGrant.id;
+          } else if (sessData.authenticated && sessData.kind === "user" && sessData.user) {
+            nextKind = "user";
+            nextUserId = sessData.user.id;
+            nextStaffId = null;
+            if (!nextSignedIn.includes(sessData.user.id)) {
+              nextSignedIn = [...nextSignedIn, sessData.user.id];
+            }
+          } else if (!sessData.authenticated) {
+            nextKind = "logged_out";
+            nextUserId = "__logged_out__";
+            nextStaffId = null;
+          }
+        }
+
+        let mergedCases = prev.cases;
+        let mergedParticipants = prev.participants;
+        if (casesData && Array.isArray(casesData.cases)) {
+          const incomingIds = new Set(casesData.cases.map((c: { id: string }) => c.id));
+          const serverWorkspaces: CaseWorkspace[] = casesData.cases.map(
+            (c: Record<string, unknown>) => ({
+              id: String(c.id),
+              requestId: String(c.offerId ?? ""),
+              citizenId: String(c.citizenId),
+              lawyerId: String(c.lawyerId),
+              caseReference: String(c.caseReference),
+              title: String(c.title),
+              category: String(c.category),
+              courtName: String(c.courtName || "Jurisdictional Forum"),
+              agreedFee: typeof c.agreedFee === "number" ? c.agreedFee : 0,
+              caseStatus: (c.caseStatus as CaseStatus) || "Onboarding",
+              connectionStatus: (c.connectionStatus as ConnectionStatus) || "active",
+              onboardingAcknowledgedByCitizen: true,
+              onboardingAcknowledgedByLawyer: true,
+              nextHearingDate: (c.nextHearingDate as string | null) ?? null,
+              nextHearingConfirmation: c.nextHearingDate ? "tentative" : null,
+              nextHearingSource: c.nextHearingDate ? "lawyer_entered" : null,
+              closedAt: null,
+              closedBy: null,
+              closedReason: null,
+              createdAt: String(c.createdAt || nowIso()),
+            })
+          );
+          mergedCases = [
+            ...serverWorkspaces,
+            ...prev.cases.filter((c) => !incomingIds.has(c.id)),
+          ];
+          const extraParticipants: CaseParticipant[] = [];
+          for (const sc of serverWorkspaces) {
+            if (
+              !prev.participants.some(
+                (p) => p.caseId === sc.id && p.userId === sc.citizenId
+              )
+            ) {
+              extraParticipants.push({
+                id: `cp-${sc.id}-c`,
+                caseId: sc.id,
+                userId: sc.citizenId,
+                role: "citizen",
+                accessLevel: "full",
+                consentStatus: "granted",
+                createdAt: sc.createdAt,
+              });
+            }
+            if (
+              !prev.participants.some(
+                (p) => p.caseId === sc.id && p.userId === sc.lawyerId
+              )
+            ) {
+              extraParticipants.push({
+                id: `cp-${sc.id}-l`,
+                caseId: sc.id,
+                userId: sc.lawyerId,
+                role: "lawyer",
+                accessLevel: "full",
+                consentStatus: "granted",
+                createdAt: sc.createdAt,
+              });
+            }
+          }
+          if (extraParticipants.length > 0) {
+            mergedParticipants = [...prev.participants, ...extraParticipants];
+          }
+        }
+
+        return {
+          ...prev,
+          activeSessionKind: nextKind,
+          activeUserId: nextUserId,
+          activeStaffGrantId: nextStaffId,
+          signedInUserIds: nextSignedIn,
+          profiles: nextProfiles,
+          cases: mergedCases,
+          participants: mergedParticipants,
+          verificationSubmissions: Array.isArray(acctData.verificationSubmissions)
+            ? acctData.verificationSubmissions
+            : prev.verificationSubmissions,
+          adminAuditLogs: Array.isArray(acctData.adminAuditLogs)
+            ? acctData.adminAuditLogs
+            : prev.adminAuditLogs,
+          staffAccessGrants:
+            Array.isArray(acctData.staffAccessGrants) &&
+            acctData.staffAccessGrants.length > 0
+              ? acctData.staffAccessGrants
+              : prev.staffAccessGrants,
+        };
+      });
+    } catch {
+      // Optional outside Postgres environment
+    }
+  }, []);
+
+  const syncCaseFromServer = useCallback(async (caseId: string) => {
+    try {
+      const res = await fetch(`/api/cases/${encodeURIComponent(caseId)}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data?.ok || !data.caseWorkspace) return;
+      const cw = data.caseWorkspace as Record<string, unknown>;
+      const mappedCase: CaseWorkspace = {
+        id: String(cw.id),
+        requestId: String(cw.offer_id ?? ""),
+        citizenId: String(cw.citizen_id),
+        lawyerId: String(cw.lawyer_id),
+        caseReference: String(cw.case_reference),
+        title: String(cw.title),
+        category: String(cw.category),
+        courtName: String(cw.court_name || "Jurisdictional Forum"),
+        agreedFee: typeof cw.agreed_fee === "number" ? cw.agreed_fee : 0,
+        caseStatus: (cw.case_status as CaseStatus) || "Onboarding",
+        connectionStatus: (cw.connection_status as ConnectionStatus) || "active",
+        onboardingAcknowledgedByCitizen: Boolean(
+          cw.onboarding_acknowledged_by_citizen ?? true
+        ),
+        onboardingAcknowledgedByLawyer: Boolean(
+          cw.onboarding_acknowledged_by_lawyer ?? true
+        ),
+        nextHearingDate: (cw.next_hearing_date as string | null) ?? null,
+        nextHearingConfirmation:
+          (cw.next_hearing_confirmation as DateConfirmation | null) ?? null,
+        nextHearingSource: (cw.next_hearing_source as DateSource | null) ?? null,
+        closedAt: cw.closed_at ? String(cw.closed_at) : null,
+        closedBy: cw.closed_by ? String(cw.closed_by) : null,
+        closedReason: cw.closed_reason ? String(cw.closed_reason) : null,
+        createdAt: String(cw.created_at || nowIso()),
+      };
+      const dbHearings: CaseHearing[] = Array.isArray(data.hearings)
+        ? data.hearings.map((h: Record<string, unknown>) => ({
+            id: String(h.id),
+            caseId: String(h.case_id),
+            courtName: String(h.court_name),
+            caseReference: String(h.case_reference),
+            hearingDate: String(h.hearing_date),
+            previousHearingDate: h.previous_hearing_date
+              ? String(h.previous_hearing_date)
+              : null,
+            hearingStatus: (h.hearing_status as HearingStatus) || "scheduled",
+            adjournmentReason: h.adjournment_reason
+              ? String(h.adjournment_reason)
+              : null,
+            nextHearingDate: h.next_hearing_date
+              ? String(h.next_hearing_date)
+              : null,
+            outcome: h.outcome ? String(h.outcome) : null,
+            nextActionRequired: h.next_action_required
+              ? String(h.next_action_required)
+              : null,
+            dateConfirmation:
+              (h.date_confirmation as DateConfirmation) || "tentative",
+            dateSource: (h.date_source as DateSource) || "lawyer_entered",
+            supportingAttachmentId: h.supporting_attachment_id
+              ? String(h.supporting_attachment_id)
+              : null,
+            createdBy: String(h.created_by),
+            createdAt: String(h.created_at),
+          }))
+        : [];
+      const dbUpdates: CaseUpdate[] = Array.isArray(data.updates)
+        ? data.updates.map((u: Record<string, unknown>) => ({
+            id: String(u.id),
+            caseId: String(u.case_id),
+            senderId: String(u.sender_id),
+            updateType: (u.update_type as UpdateType) || "lawyer_update",
+            priority: (u.priority as UpdatePriority) || "routine",
+            title: String(u.title),
+            content: String(u.content),
+            reviewStatus: (u.review_status as ReviewStatus) || "submitted",
+            reviewedBy: u.reviewed_by ? String(u.reviewed_by) : null,
+            reviewedAt: u.reviewed_at ? String(u.reviewed_at) : null,
+            clarificationPrompt: u.clarification_prompt
+              ? String(u.clarification_prompt)
+              : null,
+            attachmentId: u.attachment_id ? String(u.attachment_id) : null,
+            createdAt: String(u.created_at),
+          }))
+        : [];
+      const dbMessages: CaseMessage[] = Array.isArray(data.messages)
+        ? data.messages.map((m: Record<string, unknown>) => ({
+            id: String(m.id),
+            caseId: String(m.case_id),
+            senderId: String(m.sender_id),
+            messageKind: (m.message_kind as MessageKind) || "ordinary",
+            message: String(m.message),
+            attachmentIds: Array.isArray(m.attachment_ids)
+              ? (m.attachment_ids as string[])
+              : [],
+            createdAt: String(m.created_at),
+            readAt: m.read_at ? String(m.read_at) : null,
+          }))
+        : [];
+      const dbTimeline: CaseTimelineEvent[] = Array.isArray(data.timeline)
+        ? data.timeline.map((t: Record<string, unknown>) => ({
+            id: String(t.id),
+            caseId: String(t.case_id),
+            eventType: (t.event_type as TimelineEventType) || "case_created",
+            eventDescription: String(t.event_description),
+            actorId: String(t.actor_id),
+            metadata: (t.metadata as Record<string, unknown>) ?? {},
+            createdAt: String(t.created_at),
+          }))
+        : [];
+
+      setState((prev) => ({
+        ...prev,
+        cases: [mappedCase, ...prev.cases.filter((c) => c.id !== caseId)],
+        hearings: [...dbHearings, ...prev.hearings.filter((h) => h.caseId !== caseId)],
+        updates: [...dbUpdates, ...prev.updates.filter((u) => u.caseId !== caseId)],
+        messages: [...dbMessages, ...prev.messages.filter((m) => m.caseId !== caseId)],
+        timeline: [...dbTimeline, ...prev.timeline.filter((t) => t.caseId !== caseId)],
+      }));
+    } catch {
+      // Optional outside Postgres
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     Promise.resolve().then(() => {
@@ -299,23 +580,17 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
             Array.isArray(parsed.profiles)
           ) {
             const defaults = createInitialNyayaState();
-            const mergedProfiles = parsed.profiles.map((p) => {
-              const fallback = defaults.profiles.find((dp) => dp.id === p.id);
-              return {
-                ...p,
-                aadhaarMatchedName:
-                  p.aadhaarMatchedName ||
-                  fallback?.aadhaarMatchedName ||
-                  p.fullName.replace(/^Adv\.\s*/i, ""),
-                aadhaarLast4: p.aadhaarLast4 || fallback?.aadhaarLast4 || "4821",
-                aadhaarVerified:
-                  typeof p.aadhaarVerified === "boolean"
-                    ? p.aadhaarVerified
-                    : fallback?.aadhaarVerified ?? true,
-                verificationStatus:
-                  p.verificationStatus ?? fallback?.verificationStatus ?? "approved",
-              };
-            });
+            const mergedProfiles = parsed.profiles.map((p) => ({
+              ...p,
+              aadhaarMatchedName:
+                p.aadhaarMatchedName ||
+                p.fullName.replace(/^Adv\.\s*/i, ""),
+              aadhaarLast4: p.aadhaarLast4 || "",
+              emailVerified: Boolean(p.emailVerified),
+              phoneVerified: Boolean(p.phoneVerified),
+              aadhaarVerified: Boolean(p.aadhaarVerified),
+              verificationStatus: p.verificationStatus ?? "pending",
+            }));
             setState({
               ...defaults,
               ...parsed,
@@ -338,8 +613,17 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
               staffAccessGrants:
                 Array.isArray(parsed.staffAccessGrants) &&
                 parsed.staffAccessGrants.length > 0
-                  ? parsed.staffAccessGrants
+                  ? parsed.staffAccessGrants.map((g) => ({
+                      ...g,
+                      password: g.password || "NyayStaff@2026",
+                    }))
                   : defaults.staffAccessGrants,
+              activeSessionKind:
+                parsed.activeSessionKind ??
+                (parsed.activeStaffGrantId ? "admin" : "logged_out"),
+              signedInUserIds: Array.isArray(parsed.signedInUserIds)
+                ? parsed.signedInUserIds
+                : defaults.signedInUserIds,
               activeStaffGrantId: parsed.activeStaffGrantId ?? null,
             });
           }
@@ -350,38 +634,12 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
         setHydrated(true);
       }
 
-      fetch("/api/accounts")
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (!active || !data || !data.connected) return;
-          setDockerDbReady(true);
-          setState((prev) => ({
-            ...prev,
-            profiles:
-              Array.isArray(data.profiles) && data.profiles.length > 0
-                ? data.profiles
-                : prev.profiles,
-            verificationSubmissions: Array.isArray(data.verificationSubmissions)
-              ? data.verificationSubmissions
-              : prev.verificationSubmissions,
-            adminAuditLogs: Array.isArray(data.adminAuditLogs)
-              ? data.adminAuditLogs
-              : prev.adminAuditLogs,
-            staffAccessGrants:
-              Array.isArray(data.staffAccessGrants) &&
-              data.staffAccessGrants.length > 0
-                ? data.staffAccessGrants
-                : prev.staffAccessGrants,
-          }));
-        })
-        .catch(() => {
-          // Docker DB optional outside Docker environment
-        });
+      void refreshServerState();
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshServerState]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -392,26 +650,68 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state, hydrated]);
 
-  const activeUser = useMemo(() => {
-    return (
-      state.profiles.find((p) => p.id === state.activeUserId) ?? state.profiles[0]
-    );
-  }, [state.profiles, state.activeUserId]);
+  const isAuthenticated = state.activeSessionKind !== "logged_out";
 
   const activeStaffGrant = useMemo(() => {
-    if (!state.activeStaffGrantId || activeUser.role !== "citizen") return null;
+    if (
+      state.activeSessionKind !== "admin" ||
+      !state.activeStaffGrantId
+    ) {
+      return null;
+    }
     const grant = state.staffAccessGrants.find(
       (g) => g.id === state.activeStaffGrantId
     );
     if (!grant || !grant.isActive) return null;
-    if (
-      grant.assignedCitizenId !== "any" &&
-      grant.assignedCitizenId !== activeUser.id
-    ) {
-      return null;
-    }
     return grant;
-  }, [state.activeStaffGrantId, state.staffAccessGrants, activeUser]);
+  }, [
+    state.activeSessionKind,
+    state.activeStaffGrantId,
+    state.staffAccessGrants,
+  ]);
+
+  const isAdminSession =
+    state.activeSessionKind === "admin" && Boolean(activeStaffGrant);
+
+  const activeUser = useMemo<UserProfile>(() => {
+    if (state.activeSessionKind === "user") {
+      const found = state.profiles.find((p) => p.id === state.activeUserId);
+      if (found) return found;
+    }
+    if (activeStaffGrant) {
+      return {
+        id: "__admin_session__",
+        fullName: activeStaffGrant.employeeName,
+        aadhaarMatchedName: activeStaffGrant.employeeName,
+        aadhaarLast4: "0000",
+        aadhaarVerified: true,
+        verificationStatus: "approved",
+        role: "citizen",
+        city: "NYAY Operations",
+        verified: true,
+      };
+    }
+    return {
+      id: "__logged_out__",
+      fullName: "Guest",
+      aadhaarMatchedName: "Guest",
+      aadhaarLast4: "0000",
+      aadhaarVerified: false,
+      verificationStatus: "pending",
+      role: "citizen",
+      city: "",
+      verified: false,
+    };
+  }, [
+    state.activeSessionKind,
+    state.profiles,
+    state.activeUserId,
+    activeStaffGrant,
+  ]);
+
+  const signedInAccounts = useMemo(() => {
+    return state.profiles.filter((p) => state.signedInUserIds.includes(p.id));
+  }, [state.profiles, state.signedInUserIds]);
 
   const hasStaffPermission = useCallback(
     (perm: StaffPermission) => {
@@ -488,172 +788,163 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
   const switchActiveUser = useCallback((userId: string) => {
     setState((prev) => ({
       ...prev,
+      activeSessionKind: "user",
       activeUserId: userId,
+      signedInUserIds: prev.signedInUserIds.includes(userId)
+        ? prev.signedInUserIds
+        : [...prev.signedInUserIds, userId],
       activeStaffGrantId: null,
     }));
   }, []);
 
+  const switchRandomLawyerFromCitizen = useCallback((): UserProfile | null => {
+    const lawyers = state.profiles.filter((p) => p.role === "lawyer");
+    if (lawyers.length === 0) return null;
+
+    // Prefer an advocate connected to an active case or request of the current citizen, else pick randomly
+    const matchedIds = Array.from(
+      new Set([
+        ...state.cases
+          .filter((c) => c.citizenId === state.activeUserId)
+          .map((c) => c.lawyerId),
+        ...state.interests
+          .filter((i) =>
+            state.requests.some(
+              (r) => r.id === i.requestId && r.citizenId === state.activeUserId
+            )
+          )
+          .map((i) => i.lawyerId),
+      ])
+    );
+
+    const pool =
+      matchedIds.length > 0
+        ? lawyers.filter((l) => matchedIds.includes(l.id))
+        : lawyers;
+    const chosen =
+      pool[Math.floor(Math.random() * pool.length)] ?? lawyers[0];
+
+    setState((prev) => ({
+      ...prev,
+      activeSessionKind: "user",
+      activeUserId: chosen.id,
+      signedInUserIds: prev.signedInUserIds.includes(chosen.id)
+        ? prev.signedInUserIds
+        : [...prev.signedInUserIds, chosen.id],
+      activeStaffGrantId: null,
+    }));
+
+    return chosen;
+  }, [state.profiles, state.cases, state.interests, state.requests, state.activeUserId]);
+
+  const signOut = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      activeSessionKind: "logged_out",
+      activeUserId: "__logged_out__",
+      activeStaffGrantId: null,
+    }));
+    void fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+  }, []);
+
   const loginAccount = useCallback(
-    (input: {
-      userId?: string;
-      aadhaarName?: string;
-      aadhaarLast4?: string;
-      staffAccessCode?: string;
-    }) => {
-      let target: UserProfile | undefined;
-      if (input.userId) {
-        target = state.profiles.find((p) => p.id === input.userId);
-      } else {
-        const cleanName = (input.aadhaarName ?? "").trim().toLowerCase();
-        const cleanLast4 = (input.aadhaarLast4 ?? "").replace(/\D/g, "");
-        target = state.profiles.find(
-          (p) =>
-            p.aadhaarMatchedName.trim().toLowerCase() === cleanName &&
-            p.aadhaarLast4 === cleanLast4
-        );
+    (input: { identifier: string; secret: string }) => {
+      const ident = input.identifier.trim();
+      const secret = input.secret.trim();
+      if (!ident || !secret) {
+        return {
+          ok: false,
+          error: "Enter your account name/code and verification passcode.",
+        };
       }
+
+      // 1. Check NYAY Employee / Main Admin credentials (logs strictly as Admin, never as Citizen)
+      const upperIdent = ident.toUpperCase();
+      const grant = state.staffAccessGrants.find(
+        (g) => g.accessCode.trim().toUpperCase() === upperIdent
+      );
+      if (grant) {
+        if (!grant.isActive) {
+          return {
+            ok: false,
+            error: "This staff credential is inactive.",
+          };
+        }
+        if (grant.password !== secret) {
+          return {
+            ok: false,
+            error: "Invalid credentials. Check your code and password.",
+          };
+        }
+
+        const timestamp = nowIso();
+        setState((prev) => ({
+          ...prev,
+          activeSessionKind: "admin",
+          activeUserId: "__admin_session__",
+          activeStaffGrantId: grant.id,
+          adminAuditLogs: [
+            {
+              id: uid("log"),
+              action: `${grant.employeeName} (${grant.designation}) signed into NYAY Governance Console.`,
+              actorLabel: `${grant.employeeName} · ${grant.designation}`,
+              timestamp,
+            },
+            ...prev.adminAuditLogs,
+          ],
+        }));
+
+        return { ok: true, kind: "admin" as const, staffGrant: grant };
+      }
+
+      // 2. Check Citizen / Advocate accounts (isolated profile login)
+      const lowerIdent = ident.toLowerCase();
+      const target = state.profiles.find(
+        (p) =>
+          p.aadhaarMatchedName.trim().toLowerCase() === lowerIdent ||
+          p.fullName.trim().toLowerCase() === lowerIdent ||
+          p.id.toLowerCase() === lowerIdent
+      );
 
       if (!target) {
         return {
           ok: false,
           error:
-            "No matching account found. Check your Aadhaar name and last 4 digits, or create a new account.",
+            "No matching account found. Check your Aadhaar name or create a new account.",
         };
       }
 
-      const code = (input.staffAccessCode ?? "").trim().toUpperCase();
-      if (!code) {
-        setState((prev) => ({
-          ...prev,
-          activeUserId: target.id,
-          activeStaffGrantId: null,
-        }));
-        return { ok: true, user: target, staffGrant: null };
-      }
-
-      if (target.role !== "citizen") {
+      const validSecret = target.password
+        ? target.password === secret
+        : target.aadhaarLast4 === secret;
+      if (!validSecret) {
         return {
           ok: false,
-          error:
-            "Admin and NYAY employee access codes can only be activated when logging in as a Citizen account.",
+          error: "Incorrect passcode or Aadhaar ending for this account.",
         };
       }
 
-      const grant = state.staffAccessGrants.find(
-        (g) => g.accessCode.trim().toUpperCase() === code
-      );
-      if (!grant) {
-        return {
-          ok: false,
-          error: "Invalid NYAY employee or Main Admin access code.",
-        };
-      }
-      if (!grant.isActive) {
-        return {
-          ok: false,
-          error:
-            "This employee access code has been revoked or suspended by the Main Big Admin.",
-        };
-      }
-      if (
-        grant.assignedCitizenId !== "any" &&
-        grant.assignedCitizenId !== target.id
-      ) {
-        return {
-          ok: false,
-          error:
-            "This employee access code is assigned to a different Citizen account.",
-        };
-      }
-
-      const timestamp = nowIso();
       setState((prev) => ({
         ...prev,
+        activeSessionKind: "user",
         activeUserId: target.id,
-        activeStaffGrantId: grant.id,
-        adminAuditLogs: [
-          {
-            id: uid("log"),
-            action: `${grant.employeeName} (${grant.designation}) unlocked staff session via Citizen login ${target.aadhaarMatchedName}.`,
-            actorLabel: `${grant.employeeName} · ${grant.designation}`,
-            timestamp,
-          },
-          ...prev.adminAuditLogs,
-        ],
+        signedInUserIds: prev.signedInUserIds.includes(target.id)
+          ? prev.signedInUserIds
+          : [...prev.signedInUserIds, target.id],
+        activeStaffGrantId: null,
       }));
 
-      return { ok: true, user: target, staffGrant: grant };
+      return { ok: true, kind: "user" as const, user: target, staffGrant: null };
     },
     [state.profiles, state.staffAccessGrants]
   );
-
-  const unlockStaffAccess = useCallback(
-    (accessCode: string) => {
-      if (activeUser.role !== "citizen") {
-        return {
-          ok: false,
-          error:
-            "Admin access requires logging in as a Citizen account with a valid staff access code.",
-        };
-      }
-
-      const code = accessCode.trim().toUpperCase();
-      const grant = state.staffAccessGrants.find(
-        (g) => g.accessCode.trim().toUpperCase() === code
-      );
-      if (!grant) {
-        return {
-          ok: false,
-          error: "Unrecognized NYAY employee or Main Admin access code.",
-        };
-      }
-      if (!grant.isActive) {
-        return {
-          ok: false,
-          error: "This access code has been suspended by the Main Big Admin.",
-        };
-      }
-      if (
-        grant.assignedCitizenId !== "any" &&
-        grant.assignedCitizenId !== activeUser.id
-      ) {
-        return {
-          ok: false,
-          error:
-            "This access code is assigned to a specific NYAY Citizen account.",
-        };
-      }
-
-      const timestamp = nowIso();
-      setState((prev) => ({
-        ...prev,
-        activeStaffGrantId: grant.id,
-        adminAuditLogs: [
-          {
-            id: uid("log"),
-            action: `${grant.employeeName} (${grant.designation}) signed into NYAY Admin Console as Citizen ${activeUser.aadhaarMatchedName}.`,
-            actorLabel: `${grant.employeeName} · ${grant.designation}`,
-            timestamp,
-          },
-          ...prev.adminAuditLogs,
-        ],
-      }));
-
-      return { ok: true, grant };
-    },
-    [activeUser, state.staffAccessGrants]
-  );
-
-  const lockStaffAccess = useCallback(() => {
-    setState((prev) => ({ ...prev, activeStaffGrantId: null }));
-  }, []);
 
   const createStaffAccessGrant = useCallback(
     (input: {
       employeeName: string;
       designation: string;
       accessCode: string;
-      assignedCitizenId: string;
+      password: string;
       permissions: StaffPermission[];
     }) => {
       if (
@@ -668,11 +959,17 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
       }
 
       const cleanCode = input.accessCode.trim().toUpperCase();
-      if (!input.employeeName.trim() || !input.designation.trim() || cleanCode.length < 4) {
+      const cleanPass = input.password.trim();
+      if (
+        !input.employeeName.trim() ||
+        !input.designation.trim() ||
+        cleanCode.length < 4 ||
+        cleanPass.length < 4
+      ) {
         return {
           ok: false,
           error:
-            "Provide the employee name, designation, and an access code of at least 4 characters.",
+            "Provide employee name, designation, access code (4+ chars), and password (4+ chars).",
         };
       }
 
@@ -694,7 +991,8 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
         employeeName: input.employeeName.trim(),
         designation: input.designation.trim(),
         accessCode: cleanCode,
-        assignedCitizenId: input.assignedCitizenId || "any",
+        password: cleanPass,
+        assignedCitizenId: "none",
         permissions: Array.from(new Set(input.permissions)),
         isMainAdmin: false,
         isActive: true,
@@ -708,7 +1006,7 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
         adminAuditLogs: [
           {
             id: uid("log"),
-            action: `${actorLabel} created access code ${grant.accessCode} for ${grant.employeeName} (${grant.designation}) with [${grant.permissions.join(", ") || "no"}].`,
+            action: `${actorLabel} created employee login ${grant.accessCode} for ${grant.employeeName} (${grant.designation}) with [${grant.permissions.join(", ") || "no"}].`,
             actorLabel,
             timestamp,
           },
@@ -733,8 +1031,8 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
       patch: {
         permissions?: StaffPermission[];
         accessCode?: string;
+        password?: string;
         isActive?: boolean;
-        assignedCitizenId?: string;
       }
     ) => {
       if (
@@ -774,6 +1072,7 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
+      const nextPassword = patch.password?.trim();
       const nextPermissions = target.isMainAdmin
         ? target.permissions
         : patch.permissions ?? target.permissions;
@@ -789,12 +1088,11 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
                 ...g,
                 permissions: nextPermissions,
                 accessCode: nextCode ?? g.accessCode,
+                password: nextPassword ?? g.password,
                 isActive:
                   typeof patch.isActive === "boolean"
                     ? patch.isActive
                     : g.isActive,
-                assignedCitizenId:
-                  patch.assignedCitizenId ?? g.assignedCitizenId,
               }
             : g
         ),
@@ -802,10 +1100,14 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
           patch.isActive === false && prev.activeStaffGrantId === grantId
             ? null
             : prev.activeStaffGrantId,
+        activeSessionKind:
+          patch.isActive === false && prev.activeStaffGrantId === grantId
+            ? "logged_out"
+            : prev.activeSessionKind,
         adminAuditLogs: [
           {
             id: uid("log"),
-            action: `${actorLabel} updated permissions/code for ${target.employeeName} (${target.designation}).`,
+            action: `${actorLabel} updated permissions/credentials for ${target.employeeName} (${target.designation}).`,
             actorLabel,
             timestamp,
           },
@@ -820,8 +1122,8 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
           grantId,
           permissions: nextPermissions,
           accessCode: nextCode,
+          password: nextPassword,
           isActive: patch.isActive,
-          assignedCitizenId: patch.assignedCitizenId,
           actorLabel,
         }),
       }).catch(() => {});
@@ -1392,9 +1694,30 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
         ],
       }));
 
+      if (dockerDbReady) {
+        void fetch(`/api/cases/${encodeURIComponent(caseId)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "record_hearing",
+            payload: {
+              courtName: hearing.courtName,
+              hearingDate: hearing.hearingDate,
+              hearingStatus: hearing.hearingStatus,
+              adjournmentReason: hearing.adjournmentReason,
+              nextHearingDate: hearing.nextHearingDate,
+              outcome: hearing.outcome,
+              nextActionRequired: hearing.nextActionRequired,
+              dateConfirmation: hearing.dateConfirmation,
+              dateSource: hearing.dateSource,
+            },
+          }),
+        }).catch(() => {});
+      }
+
       return hearing;
     },
-    [state.cases, state.activeUserId]
+    [state.cases, state.activeUserId, dockerDbReady]
   );
 
   const addLawyerNote = useCallback((caseId: string, content: string) => {
@@ -1515,9 +1838,24 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
         ],
       }));
 
+      if (dockerDbReady) {
+        void fetch(`/api/cases/${encodeURIComponent(caseId)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "post_update",
+            payload: {
+              title: update.title,
+              content: update.content,
+              priority: update.priority,
+            },
+          }),
+        }).catch(() => {});
+      }
+
       return update;
     },
-    [state.cases, state.activeUserId]
+    [state.cases, state.activeUserId, dockerDbReady]
   );
 
   const reviewClientUpdate = useCallback(
@@ -1686,9 +2024,24 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
         ],
       }));
 
+      if (dockerDbReady) {
+        void fetch(`/api/cases/${encodeURIComponent(caseId)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "post_update",
+            payload: {
+              title: update.title,
+              content: update.content,
+              priority: update.priority,
+            },
+          }),
+        }).catch(() => {});
+      }
+
       return update;
     },
-    [state.cases, state.activeUserId]
+    [state.cases, state.activeUserId, dockerDbReady]
   );
 
   const sendCaseMessage = useCallback(
@@ -1745,9 +2098,23 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
         ],
       }));
 
+      if (dockerDbReady) {
+        void fetch(`/api/cases/${encodeURIComponent(caseId)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "send_message",
+            payload: {
+              message: msg.message,
+              messageKind: msg.messageKind,
+            },
+          }),
+        }).catch(() => {});
+      }
+
       return msg;
     },
-    [state.cases, state.activeUserId, state.profiles]
+    [state.cases, state.activeUserId, state.profiles, dockerDbReady]
   );
 
   const markCaseMessagesRead = useCallback((caseId: string) => {
@@ -1994,556 +2361,6 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const resetDemoScenario = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      demoStepIndex: 0,
-      demoCaseId: null,
-    }));
-  }, []);
-
-  const executeDemoStep = useCallback(
-    (step: number): { message: string; caseId?: string } => {
-      const timestamp = nowIso();
-
-      if (step === 1) {
-        // Step 1: A lawyer creates a simulated demo case (post-acceptance)
-        const existingDemo = state.demoCaseId
-          ? state.cases.find((c) => c.id === state.demoCaseId)
-          : undefined;
-        if (existingDemo) {
-          return {
-            message: `Demo CaseLink workspace (${existingDemo.caseReference}) is already created.`,
-            caseId: existingDemo.id,
-          };
-        }
-
-        const demoReqId = uid("req-demo");
-        const demoCaseId = uid("case-demo");
-        const demoCaseRef = `DEMO/2026/${Math.floor(100 + Math.random() * 800)}`;
-
-        const demoReq: LegalRequest = {
-          id: demoReqId,
-          citizenId: DEMO_USERS.citizen,
-          title: "Commercial invoice & service retention dispute (Demo)",
-          category: "Civil Recovery",
-          jurisdictionCity: "New Delhi",
-          courtForum: "District Court, Saket, New Delhi",
-          anonymisedSummary:
-            "Simulated demonstration request for NYAY CaseLink walkthrough.",
-          privateFacts: "Simulated private facts revealed post-match.",
-          urgency: "standard",
-          status: "matched",
-          createdAt: timestamp,
-        };
-
-        const demoCase: CaseWorkspace = {
-          id: demoCaseId,
-          requestId: demoReqId,
-          citizenId: DEMO_USERS.citizen,
-          lawyerId: DEMO_USERS.lawyer,
-          caseReference: demoCaseRef,
-          title: "Sharma Consultancy v. Horizon Retail (Demo)",
-          category: "Civil Recovery",
-          courtName: "District Court, Saket, New Delhi",
-          caseStatus: "Active",
-          connectionStatus: "active",
-          onboardingAcknowledgedByCitizen: true,
-          onboardingAcknowledgedByLawyer: true,
-          nextHearingDate: null,
-          nextHearingConfirmation: null,
-          nextHearingSource: null,
-          closedAt: null,
-          closedBy: null,
-          closedReason: null,
-          isDemoSimulated: true,
-          createdAt: timestamp,
-        };
-
-        setState((prev) => ({
-          ...prev,
-          requests: [demoReq, ...prev.requests],
-          cases: [demoCase, ...prev.cases],
-          participants: [
-            {
-              id: uid("part"),
-              caseId: demoCaseId,
-              userId: DEMO_USERS.citizen,
-              role: "citizen",
-              accessLevel: "full",
-              consentStatus: "granted",
-              createdAt: timestamp,
-            },
-            {
-              id: uid("part"),
-              caseId: demoCaseId,
-              userId: DEMO_USERS.lawyer,
-              role: "lawyer",
-              accessLevel: "full",
-              consentStatus: "granted",
-              createdAt: timestamp,
-            },
-            ...prev.participants,
-          ],
-          timeline: [
-            {
-              id: uid("tl"),
-              caseId: demoCaseId,
-              eventType: "lawyer_assigned",
-              eventDescription:
-                "Adv. Vikramaditya Rao assigned to simulated demonstration workspace.",
-              actorId: DEMO_USERS.citizen,
-              metadata: { demo: true },
-              createdAt: timestamp,
-            },
-            {
-              id: uid("tl"),
-              caseId: demoCaseId,
-              eventType: "case_created",
-              eventDescription: `Simulated CaseLink workspace (${demoCaseRef}) opened for demonstration.`,
-              actorId: DEMO_USERS.lawyer,
-              metadata: { demo: true },
-              createdAt: timestamp,
-            },
-            ...prev.timeline,
-          ],
-          demoStepIndex: 1,
-          demoCaseId,
-        }));
-
-        return {
-          message: `Created simulated CaseLink workspace ${demoCaseRef}.`,
-          caseId: demoCaseId,
-        };
-      }
-
-      const demoCaseId = state.demoCaseId;
-      const demoCase = state.cases.find((c) => c.id === demoCaseId);
-      if (!demoCaseId || !demoCase) {
-        return { message: "Run Step 1 first to create the demonstration CaseLink workspace." };
-      }
-
-      if (step === 2) {
-        const hearingId = uid("hr-demo");
-        const initialDate = "2026-12-22";
-        setState((prev) => ({
-          ...prev,
-          cases: prev.cases.map((c) =>
-            c.id === demoCaseId
-              ? {
-                  ...c,
-                  caseStatus: "Awaiting Hearing",
-                  nextHearingDate: initialDate,
-                  nextHearingConfirmation: "confirmed",
-                  nextHearingSource: "lawyer_entered",
-                }
-              : c
-          ),
-          hearings: [
-            {
-              id: hearingId,
-              caseId: demoCaseId,
-              courtName: demoCase.courtName,
-              caseReference: demoCase.caseReference,
-              hearingDate: initialDate,
-              previousHearingDate: null,
-              hearingStatus: "scheduled",
-              adjournmentReason: null,
-              nextHearingDate: initialDate,
-              outcome: null,
-              nextActionRequired: "File rejoinder compilation before listing.",
-              dateConfirmation: "confirmed",
-              dateSource: "lawyer_entered",
-              supportingAttachmentId: null,
-              createdBy: DEMO_USERS.lawyer,
-              createdAt: timestamp,
-            },
-            ...prev.hearings,
-          ],
-          timeline: [
-            {
-              id: uid("tl"),
-              caseId: demoCaseId,
-              eventType: "hearing_scheduled",
-              eventDescription: `Lawyer entered upcoming hearing date: ${initialDate} at ${demoCase.courtName} (Confirmed, entered by counsel).`,
-              actorId: DEMO_USERS.lawyer,
-              metadata: { hearingId, demo: true },
-              createdAt: timestamp,
-            },
-            ...prev.timeline,
-          ],
-          notifications: [
-            {
-              id: uid("notif"),
-              userId: DEMO_USERS.citizen,
-              caseId: demoCaseId,
-              notificationType: "hearing_updated",
-              title: `Upcoming hearing scheduled (${demoCase.caseReference})`,
-              content: `Adv. Vikramaditya Rao recorded a confirmed hearing date for ${initialDate}.`,
-              readAt: null,
-              createdAt: timestamp,
-            },
-            ...prev.notifications,
-          ],
-          demoStepIndex: 2,
-        }));
-        return {
-          message: "Lawyer entered upcoming hearing date (2026-12-22).",
-          caseId: demoCaseId,
-        };
-      }
-
-      if (step === 3) {
-        setState((prev) => ({
-          ...prev,
-          activeUserId: DEMO_USERS.citizen,
-          demoStepIndex: 3,
-        }));
-        return {
-          message:
-            "Switched view to Citizen (Ananya Sharma). Next hearing date 2026-12-22 is immediately visible on the Citizen Dashboard.",
-          caseId: demoCaseId,
-        };
-      }
-
-      if (step === 4) {
-        const hearingId = uid("hr-demo-adj");
-        setState((prev) => ({
-          ...prev,
-          activeUserId: DEMO_USERS.lawyer,
-          cases: prev.cases.map((c) =>
-            c.id === demoCaseId
-              ? {
-                  ...c,
-                  caseStatus: "Adjourned",
-                }
-              : c
-          ),
-          hearings: [
-            {
-              id: hearingId,
-              caseId: demoCaseId,
-              courtName: demoCase.courtName,
-              caseReference: demoCase.caseReference,
-              hearingDate: "2026-12-22",
-              previousHearingDate: "2026-12-22",
-              hearingStatus: "adjourned",
-              adjournmentReason:
-                "Presiding Officer on administrative training; matter adjourned for fresh listing.",
-              nextHearingDate: null,
-              outcome: "Adjourned without substantive proceedings.",
-              nextActionRequired: "Await new date notification from court cause list.",
-              dateConfirmation: "tentative",
-              dateSource: "lawyer_entered",
-              supportingAttachmentId: null,
-              createdBy: DEMO_USERS.lawyer,
-              createdAt: timestamp,
-            },
-            ...prev.hearings,
-          ],
-          timeline: [
-            {
-              id: uid("tl"),
-              caseId: demoCaseId,
-              eventType: "hearing_adjourned",
-              eventDescription:
-                "Hearing on 2026-12-22 marked Adjourned. Reason: Presiding Officer on administrative training.",
-              actorId: DEMO_USERS.lawyer,
-              metadata: { hearingId, demo: true },
-              createdAt: timestamp,
-            },
-            ...prev.timeline,
-          ],
-          notifications: [
-            {
-              id: uid("notif"),
-              userId: DEMO_USERS.citizen,
-              caseId: demoCaseId,
-              notificationType: "hearing_adjourned",
-              title: `Hearing adjourned (${demoCase.caseReference})`,
-              content:
-                "The hearing on 2026-12-22 was adjourned because the Presiding Officer is on administrative training.",
-              readAt: null,
-              createdAt: timestamp,
-            },
-            ...prev.notifications,
-          ],
-          demoStepIndex: 4,
-        }));
-        return {
-          message: "Lawyer marked the 2026-12-22 hearing as Adjourned.",
-          caseId: demoCaseId,
-        };
-      }
-
-      if (step === 5) {
-        setState((prev) => ({
-          ...prev,
-          activeUserId: DEMO_USERS.citizen,
-          demoStepIndex: 5,
-        }));
-        return {
-          message:
-            "Citizen received the adjournment notification and sees the adjournment banner.",
-          caseId: demoCaseId,
-        };
-      }
-
-      if (step === 6) {
-        const newDate = "2027-01-19";
-        const hearingId = uid("hr-demo-new");
-        setState((prev) => ({
-          ...prev,
-          cases: prev.cases.map((c) =>
-            c.id === demoCaseId
-              ? {
-                  ...c,
-                  caseStatus: "Awaiting Hearing",
-                  nextHearingDate: newDate,
-                  nextHearingConfirmation: "confirmed",
-                  nextHearingSource: "court_order_supported",
-                }
-              : c
-          ),
-          hearings: [
-            {
-              id: hearingId,
-              caseId: demoCaseId,
-              courtName: demoCase.courtName,
-              caseReference: demoCase.caseReference,
-              hearingDate: "2026-12-22",
-              previousHearingDate: "2026-12-22",
-              hearingStatus: "adjourned",
-              adjournmentReason:
-                "Fresh listing published in Saket District Court cause list.",
-              nextHearingDate: newDate,
-              outcome: "Re-listed for arguments on maintainability.",
-              nextActionRequired: "Ensure supplementary invoice bundle is filed 3 days prior.",
-              dateConfirmation: "confirmed",
-              dateSource: "court_order_supported",
-              supportingAttachmentId: null,
-              createdBy: DEMO_USERS.lawyer,
-              createdAt: timestamp,
-            },
-            ...prev.hearings,
-          ],
-          timeline: [
-            {
-              id: uid("tl"),
-              caseId: demoCaseId,
-              eventType: "new_hearing_date_recorded",
-              eventDescription: `Lawyer entered new confirmed hearing date: ${newDate} (supported by court cause list).`,
-              actorId: DEMO_USERS.lawyer,
-              metadata: { newDate, demo: true },
-              createdAt: timestamp,
-            },
-            ...prev.timeline,
-          ],
-          notifications: [
-            {
-              id: uid("notif"),
-              userId: DEMO_USERS.citizen,
-              caseId: demoCaseId,
-              notificationType: "hearing_updated",
-              title: `New hearing date confirmed: ${newDate}`,
-              content: `Following adjournment from 2026-12-22, the next hearing is confirmed for ${newDate}.`,
-              readAt: null,
-              createdAt: timestamp,
-            },
-            ...prev.notifications,
-          ],
-          demoStepIndex: 6,
-        }));
-        return {
-          message: `Lawyer entered new confirmed hearing date (${newDate}).`,
-          caseId: demoCaseId,
-        };
-      }
-
-      if (step === 7) {
-        const attId = uid("att-demo-inv");
-        setState((prev) => ({
-          ...prev,
-          activeUserId: DEMO_USERS.citizen,
-          attachments: [
-            {
-              id: attId,
-              caseId: demoCaseId,
-              uploaderId: DEMO_USERS.citizen,
-              filePath: `cases/${demoCaseId}/invoices/supplementary-invoice-dec.pdf`,
-              fileName: "Supplementary_Courier_Invoice_04Dec2026.pdf",
-              category: "Invoices and receipts",
-              mimeType: "application/pdf",
-              sizeBytes: 98400,
-              previewText:
-                "DEMO INVOICE (SIMULATED)\nInvoice #SUPP-409 — INR 42,500\nRelates to final delivery batch prior to dispute.",
-              deletedAt: null,
-              deletedBy: null,
-              createdAt: timestamp,
-            },
-            ...prev.attachments,
-          ],
-          timeline: [
-            {
-              id: uid("tl"),
-              caseId: demoCaseId,
-              eventType: "document_uploaded",
-              eventDescription:
-                "Ananya Sharma uploaded Supplementary_Courier_Invoice_04Dec2026.pdf under Invoices and receipts.",
-              actorId: DEMO_USERS.citizen,
-              metadata: { attachmentId: attId, demo: true },
-              createdAt: timestamp,
-            },
-            ...prev.timeline,
-          ],
-          notifications: [
-            {
-              id: uid("notif"),
-              userId: DEMO_USERS.lawyer,
-              caseId: demoCaseId,
-              notificationType: "document_uploaded",
-              title: `Client uploaded additional invoice (${demoCase.caseReference})`,
-              content: "Supplementary_Courier_Invoice_04Dec2026.pdf added to repository.",
-              readAt: null,
-              createdAt: timestamp,
-            },
-            ...prev.notifications,
-          ],
-          demoStepIndex: 7,
-        }));
-        return {
-          message: "Citizen uploaded Supplementary_Courier_Invoice_04Dec2026.pdf.",
-          caseId: demoCaseId,
-        };
-      }
-
-      if (step === 8) {
-        const updId = uid("upd-demo-routine");
-        setState((prev) => ({
-          ...prev,
-          activeUserId: DEMO_USERS.citizen,
-          updates: [
-            {
-              id: updId,
-              caseId: demoCaseId,
-              senderId: DEMO_USERS.citizen,
-              updateType: "client_submission",
-              priority: "routine",
-              title: "Found supplementary courier invoice for final batch",
-              content:
-                "Located an additional signed invoice (#SUPP-409) in archive records and uploaded it to Invoices and receipts. Marking as Routine for review during normal hours.",
-              reviewStatus: "submitted",
-              reviewedBy: null,
-              reviewedAt: null,
-              createdAt: timestamp,
-            },
-            ...prev.updates,
-          ],
-          timeline: [
-            {
-              id: uid("tl"),
-              caseId: demoCaseId,
-              eventType: "information_submitted",
-              eventDescription:
-                'Client submitted "Found supplementary courier invoice for final batch" (Routine priority) via Share an Update.',
-              actorId: DEMO_USERS.citizen,
-              metadata: { updateId: updId, priority: "routine", demo: true },
-              createdAt: timestamp,
-            },
-            ...prev.timeline,
-          ],
-          notifications: [
-            {
-              id: uid("notif"),
-              userId: DEMO_USERS.lawyer,
-              caseId: demoCaseId,
-              notificationType: "client_submission",
-              title: `Routine client submission (${demoCase.caseReference})`,
-              content: "Found supplementary courier invoice for final batch.",
-              readAt: null,
-              createdAt: timestamp,
-            },
-            ...prev.notifications,
-          ],
-          demoStepIndex: 8,
-        }));
-        return {
-          message: "Client submitted 'Share an Update' classified as Routine.",
-          caseId: demoCaseId,
-        };
-      }
-
-      if (step === 9) {
-        setState((prev) => {
-          const targetUpd = prev.updates.find(
-            (u) => u.caseId === demoCaseId && u.updateType === "client_submission"
-          );
-          return {
-            ...prev,
-            activeUserId: DEMO_USERS.lawyer,
-            updates: prev.updates.map((u) =>
-              targetUpd && u.id === targetUpd.id
-                ? {
-                    ...u,
-                    reviewStatus: "attached_to_timeline",
-                    reviewedBy: DEMO_USERS.lawyer,
-                    reviewedAt: timestamp,
-                  }
-                : u
-            ),
-            timeline: [
-              {
-                id: uid("tl"),
-                caseId: demoCaseId,
-                eventType: "lawyer_reviewed_information",
-                eventDescription:
-                  "Adv. Vikramaditya Rao reviewed the Routine invoice submission and attached it to the permanent case record.",
-                actorId: DEMO_USERS.lawyer,
-                metadata: { demo: true },
-                createdAt: timestamp,
-              },
-              ...prev.timeline,
-            ],
-            notifications: [
-              {
-                id: uid("notif"),
-                userId: DEMO_USERS.citizen,
-                caseId: demoCaseId,
-                notificationType: "submission_reviewed",
-                title: "Advocate reviewed your Routine submission",
-                content:
-                  "Your supplementary invoice submission has been reviewed and attached to the case timeline.",
-                readAt: null,
-                createdAt: timestamp,
-              },
-              ...prev.notifications,
-            ],
-            demoStepIndex: 9,
-          };
-        });
-        return {
-          message: "Lawyer reviewed the Routine submission and attached it to the record.",
-          caseId: demoCaseId,
-        };
-      }
-
-      if (step === 10) {
-        setState((prev) => ({
-          ...prev,
-          demoStepIndex: 10,
-        }));
-        return {
-          message:
-            "Complete! All 10 events are preserved in chronological order inside the Case Timeline.",
-          caseId: demoCaseId,
-        };
-      }
-
-      return { message: "Demo step completed.", caseId: demoCaseId };
-    },
-    [state.demoCaseId, state.cases]
-  );
-
   const createForumPost = useCallback(
     (input: {
       title: string;
@@ -2551,6 +2368,8 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
       jurisdictionCity: string;
       body: string;
       isAnonymous: boolean;
+      flair?: string;
+      isNsfw?: boolean;
     }): ForumPost => {
       const post: ForumPost = {
         id: uid("fp"),
@@ -2559,6 +2378,8 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
         title: input.title.trim(),
         category: input.category,
         jurisdictionCity: input.jurisdictionCity.trim() || "India",
+        flair: input.flair?.trim() || undefined,
+        isNsfw: Boolean(input.isNsfw),
         body: input.body.trim(),
         helpfulVoterIds: [],
         createdAt: nowIso(),
@@ -2570,6 +2391,99 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
       return post;
     },
     [state.activeUserId]
+  );
+
+  const updateForumPost = useCallback(
+    (
+      postId: string,
+      patch: {
+        title?: string;
+        category?: string;
+        jurisdictionCity?: string;
+        body?: string;
+        isAnonymous?: boolean;
+        flair?: string;
+        isNsfw?: boolean;
+        isResolved?: boolean;
+        isLocked?: boolean;
+      }
+    ) => {
+      const target = state.forumPosts.find((p) => p.id === postId);
+      if (!target) return { ok: false, error: "Post not found." };
+      if (isAdminSession || target.authorId !== state.activeUserId) {
+        return {
+          ok: false,
+          error: "Only the original poster (OP) can manage this post.",
+        };
+      }
+      const editedAt = nowIso();
+      setState((prev) => ({
+        ...prev,
+        forumPosts: prev.forumPosts.map((p) =>
+          p.id === postId
+            ? {
+                ...p,
+                title: patch.title !== undefined ? patch.title.trim() || p.title : p.title,
+                category: patch.category ?? p.category,
+                jurisdictionCity:
+                  patch.jurisdictionCity !== undefined
+                    ? patch.jurisdictionCity.trim() || p.jurisdictionCity
+                    : p.jurisdictionCity,
+                body: patch.body !== undefined ? patch.body.trim() || p.body : p.body,
+                isAnonymous:
+                  typeof patch.isAnonymous === "boolean"
+                    ? patch.isAnonymous
+                    : p.isAnonymous,
+                flair:
+                  patch.flair !== undefined
+                    ? patch.flair.trim() || undefined
+                    : p.flair,
+                isNsfw:
+                  typeof patch.isNsfw === "boolean" ? patch.isNsfw : p.isNsfw,
+                isResolved:
+                  typeof patch.isResolved === "boolean"
+                    ? patch.isResolved
+                    : p.isResolved,
+                isLocked:
+                  typeof patch.isLocked === "boolean"
+                    ? patch.isLocked
+                    : p.isLocked,
+                editedAt,
+              }
+            : p
+        ),
+        forumComments:
+          typeof patch.isAnonymous === "boolean"
+            ? prev.forumComments.map((c) =>
+                c.postId === postId && c.authorId === target.authorId
+                  ? { ...c, isAnonymousOp: patch.isAnonymous! }
+                  : c
+              )
+            : prev.forumComments,
+      }));
+      return { ok: true };
+    },
+    [state.forumPosts, state.activeUserId, isAdminSession]
+  );
+
+  const deleteForumPost = useCallback(
+    (postId: string) => {
+      const target = state.forumPosts.find((p) => p.id === postId);
+      if (!target) return { ok: false, error: "Post not found." };
+      if (isAdminSession || target.authorId !== state.activeUserId) {
+        return {
+          ok: false,
+          error: "Only the original poster (OP) can delete this post.",
+        };
+      }
+      setState((prev) => ({
+        ...prev,
+        forumPosts: prev.forumPosts.filter((p) => p.id !== postId),
+        forumComments: prev.forumComments.filter((c) => c.postId !== postId),
+      }));
+      return { ok: true };
+    },
+    [state.forumPosts, state.activeUserId, isAdminSession]
   );
 
   const toggleForumPostHelpful = useCallback((postId: string) => {
@@ -2638,6 +2552,27 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
       return comment;
     },
     [state.forumPosts, state.activeUserId, state.profiles]
+  );
+
+  const deleteForumComment = useCallback(
+    (commentId: string) => {
+      setState((prev) => {
+        const target = prev.forumComments.find((c) => c.id === commentId);
+        if (!target) return prev;
+        const post = prev.forumPosts.find((p) => p.id === target.postId);
+        const canRemove =
+          target.authorId === prev.activeUserId ||
+          post?.authorId === prev.activeUserId;
+        if (!canRemove) return prev;
+        return {
+          ...prev,
+          forumComments: prev.forumComments.filter(
+            (c) => c.id !== commentId && c.parentCommentId !== commentId
+          ),
+        };
+      });
+    },
+    []
   );
 
   const toggleForumCommentHelpful = useCallback((commentId: string) => {
@@ -2731,6 +2666,7 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
       aadhaarMatchedName: string;
       aadhaarLast4: string;
       city?: string;
+      password?: string;
     }) => {
       const cleanName = input.aadhaarMatchedName.trim();
       const cleanLast4 = input.aadhaarLast4.replace(/\D/g, "").slice(-4);
@@ -2752,6 +2688,7 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
             aadhaarLast4: cleanLast4,
             aadhaarVerified: true,
             city: input.city?.trim() || p.city,
+            password: input.password?.trim() ? input.password.trim() : p.password,
           };
         }),
       }));
@@ -2765,6 +2702,7 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
       aadhaarMatchedName: string;
       aadhaarLast4: string;
       city: string;
+      password: string;
       aadhaarDocument: VerificationDocumentUpload;
       stateBarCouncil?: string;
       barCouncilId?: string;
@@ -2784,6 +2722,7 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
         fullName: input.role === "lawyer" ? `Adv. ${cleanName}` : cleanName,
         aadhaarMatchedName: cleanName,
         aadhaarLast4: cleanLast4,
+        password: input.password.trim(),
         aadhaarVerified: false,
         verificationStatus: "pending",
         role: input.role,
@@ -2819,15 +2758,18 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
 
       setState((prev) => ({
         ...prev,
+        activeSessionKind: "user",
         activeUserId: userId,
+        signedInUserIds: [...prev.signedInUserIds, userId],
+        activeStaffGrantId: null,
         profiles: [...prev.profiles, profile],
         verificationSubmissions: [submission, ...prev.verificationSubmissions],
         adminAuditLogs: [
           {
             id: uid("log"),
             action: `${
-              input.role === "lawyer" ? "Advocate" : "Member"
-            } account application submitted by ${cleanName} (Aadhaar XXXX ${cleanLast4}) — awaiting admin inspection.`,
+              input.role === "lawyer" ? "Advocate" : "Citizen"
+            } account application submitted by ${cleanName} (Aadhaar XXXX ${cleanLast4}) — awaiting verification inspection.`,
             timestamp,
           },
           ...prev.adminAuditLogs,
@@ -2972,15 +2914,23 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
     hydrated,
     supabaseReady: isSupabaseConfigured,
     dockerDbReady,
+    isAuthenticated,
+    isAdminSession,
+    emailAndPhoneVerified: Boolean(
+      activeUser.emailVerified && activeUser.phoneVerified
+    ),
     activeUser,
+    refreshServerState,
+    syncCaseFromServer,
+    signedInAccounts,
     activeStaffGrant,
     hasStaffPermission,
     unreadNotificationsCount,
     myNotifications,
     switchActiveUser,
+    switchRandomLawyerFromCitizen,
+    signOut,
     loginAccount,
-    unlockStaffAccess,
-    lockStaffAccess,
     createStaffAccessGrant,
     updateStaffAccessGrant,
     deleteForumPostByStaff,
@@ -3012,11 +2962,12 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
     appendTimelineCorrection,
     markNotificationRead,
     markAllNotificationsRead,
-    executeDemoStep,
-    resetDemoScenario,
     createForumPost,
+    updateForumPost,
+    deleteForumPost,
     toggleForumPostHelpful,
     addForumComment,
+    deleteForumComment,
     toggleForumCommentHelpful,
     sendForumDirectMessage,
     markForumDmRead,

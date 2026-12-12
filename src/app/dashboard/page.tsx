@@ -35,7 +35,16 @@ export default function CitizenOverviewDashboardPage() {
 
   return (
     <div className="space-y-10 nyaya-enter">
-      <div className="border-b border-[#E5E2DA] pb-6 space-y-1">
+      <div className="border-b border-[#E5E2DA] pb-6 space-y-1.5">
+        <div className="flex flex-wrap items-center gap-2 text-[12px] font-mono-meta text-[#9A742B]">
+          <span>ID: {activeUser.uniqueCode || "Pending"}</span>
+          <span>·</span>
+          <span>
+            {activeUser.emailVerified && activeUser.phoneVerified
+              ? "Email & Mobile Verified"
+              : "Verification Incomplete"}
+          </span>
+        </div>
         <h1 className="font-editorial text-[36px] leading-tight font-normal text-[#15191F]">
           {timeGreeting()}, {activeUser.fullName.split(" ")[0]}.
         </h1>

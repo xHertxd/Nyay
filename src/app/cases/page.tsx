@@ -82,7 +82,12 @@ export default function CitizenCasesListPage() {
                         {c.title}
                       </div>
                       <div className="text-[13px] text-[#555961]">
-                        {lawyer?.fullName} · {c.courtName}
+                        {lawyer?.fullName ?? "Assigned Advocate"}
+                        {lawyer?.uniqueCode ? ` (${lawyer.uniqueCode})` : ""} ·{" "}
+                        {c.courtName}
+                        {typeof c.agreedFee === "number" && c.agreedFee > 0
+                          ? ` · INR ${c.agreedFee.toLocaleString("en-IN")} / hearing`
+                          : ""}
                       </div>
                     </div>
                     <div className="sm:text-right shrink-0">

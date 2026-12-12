@@ -61,8 +61,15 @@ export function CaseSubNav({
       </div>
 
       <div className="space-y-2">
-        <div className="font-mono-meta text-[12px] text-[#7C8088]">
-          {caseItem.caseReference} · {caseItem.category}
+        <div className="flex flex-wrap items-center gap-2 font-mono-meta text-[12px] text-[#7C8088]">
+          <span>
+            {caseItem.caseReference} · {caseItem.category}
+          </span>
+          {typeof caseItem.agreedFee === "number" && caseItem.agreedFee > 0 && (
+            <span className="px-2 py-0.5 rounded bg-[#FAF6EC] text-[#9A742B]">
+              Agreed Fee: INR {caseItem.agreedFee.toLocaleString("en-IN")} / hearing
+            </span>
+          )}
         </div>
         <h1 className="font-editorial text-[28px] sm:text-[34px] leading-tight font-normal text-[#15191F]">
           {caseItem.title}
@@ -70,8 +77,8 @@ export function CaseSubNav({
         <p className="text-[14px] text-[#555961]">
           {caseItem.courtName} ·{" "}
           {mode === "lawyer"
-            ? `Client: ${citizen?.fullName ?? "Citizen"}`
-            : `Counsel: ${lawyer?.fullName ?? "Assigned Advocate"} (${lawyer?.barCouncilId ?? ""})`}
+            ? `Client: ${citizen?.fullName ?? "Citizen"}${citizen?.uniqueCode ? ` (${citizen.uniqueCode})` : ""}`
+            : `Counsel: ${lawyer?.fullName ?? "Assigned Advocate"}${lawyer?.uniqueCode ? ` (${lawyer.uniqueCode})` : ""}${lawyer?.barCouncilId ? ` · ${lawyer.barCouncilId}` : ""}`}
         </p>
       </div>
 

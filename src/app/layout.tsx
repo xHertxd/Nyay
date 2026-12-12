@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Instrument_Sans, JetBrains_Mono, Newsreader } from "next/font/google";
 import "./globals.css";
 import { NyayaProvider } from "@/lib/nyaya-context";
+import { ThemeProvider } from "@/lib/theme-context";
 import { AppShell } from "@/components/layout/AppShell";
 
 const instrumentSans = Instrument_Sans({
@@ -36,12 +37,22 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${instrumentSans.variable} ${newsreader.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var p=localStorage.getItem('nyay_theme_v1')||'system';var d=p==='dark'||(p==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';r.style.colorScheme=d?'dark':'light';if(d)r.classList.add('dark');}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body className="min-h-full flex flex-col">
-        <NyayaProvider>
-          <AppShell>{children}</AppShell>
-        </NyayaProvider>
+        <ThemeProvider>
+          <NyayaProvider>
+            <AppShell>{children}</AppShell>
+          </NyayaProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

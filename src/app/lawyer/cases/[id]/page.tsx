@@ -1,6 +1,6 @@
 "use client";
 
-import React, { use, useState } from "react";
+import React, { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckSquare, Lock, Plus, Square, X } from "lucide-react";
 import { useNyaya } from "@/lib/nyaya-context";
@@ -37,7 +37,15 @@ export default function LawyerCaseDashboardPage({
     addReminder,
     toggleReminder,
     closeConnection,
+    syncCaseFromServer,
+    dockerDbReady,
   } = useNyaya();
+
+  useEffect(() => {
+    if (dockerDbReady) {
+      void syncCaseFromServer(id);
+    }
+  }, [id, dockerDbReady, syncCaseFromServer]);
 
   const [newStatus, setNewStatus] = useState<CaseStatus | "">("");
   const [statusNote, setStatusNote] = useState("");

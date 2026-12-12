@@ -2,17 +2,16 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Check,
   Eye,
   FileText,
-  KeyRound,
-  Lock,
+  LogOut,
   Plus,
   RefreshCw,
   ShieldCheck,
   Trash2,
-  UserCheck,
   Users,
   X,
 } from "lucide-react";
@@ -82,33 +81,18 @@ function generateRandomStaffCode(prefix = "NYAY"): string {
 }
 
 export default function AdminDashboardPage() {
+  const router = useRouter();
   const {
     state,
-    activeUser,
+    isAdminSession,
     activeStaffGrant,
     hasStaffPermission,
-    loginAccount,
-    unlockStaffAccess,
-    lockStaffAccess,
+    signOut,
     reviewVerificationSubmission,
     createStaffAccessGrant,
     updateStaffAccessGrant,
     deleteForumPostByStaff,
   } = useNyaya();
-
-  // Gate state when locked
-  const citizenProfiles = useMemo(
-    () => state.profiles.filter((p) => p.role === "citizen"),
-    [state.profiles]
-  );
-  const [gateCitizenId, setGateCitizenId] = useState<string>(
-    () =>
-      (activeUser.role === "citizen"
-        ? activeUser.id
-        : citizenProfiles[0]?.id) ?? ""
-  );
-  const [gateCode, setGateCode] = useState("");
-  const [gateError, setGateError] = useState<string | null>(null);
 
   // Active tab (resolved safely to first allowed tab if current isn't permitted)
   const [requestedTab, setRequestedTab] = useState<AdminTab>("inspection");
@@ -129,7 +113,7 @@ export default function AdminDashboardPage() {
   const [empName, setEmpName] = useState("");
   const [empDesignation, setEmpDesignation] = useState("");
   const [empCode, setEmpCode] = useState("NYAY-EMP-101");
-  const [empCitizenId, setEmpCitizenId] = useState("any");
+  const [empPassword, setEmpPassword] = useState("NyayEmp@2026");
   const [empPerms, setEmpPerms] = useState<StaffPermission[]>([
     "aadhaar_bar_inspection",
   ]);
@@ -165,127 +149,25 @@ export default function AdminDashboardPage() {
     return allowedTabs[0].id;
   }, [allowedTabs, requestedTab]);
 
-  const handleGateSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setGateError(null);
-
-    if (activeUser.role === "citizen" && gateCitizenId === activeUser.id) {
-      const res = unlockStaffAccess(gateCode);
-      if (!res.ok) {
-        setGateError(res.error ?? "Invalid staff access code.");
-        return;
-      }
-      setGateCode("");
-      return;
-    }
-
-    const res = loginAccount({
-      userId: gateCitizenId,
-      staffAccessCode: gateCode,
-    });
-    if (!res.ok) {
-      setGateError(res.error ?? "Unable to unlock Admin Console.");
-      return;
-    }
-    setGateCode("");
-  };
-
-  // LOCKED / ACCESS GATE VIEW
-  if (!activeStaffGrant) {
+  if (!isAdminSession || !activeStaffGrant) {
     return (
-      <div className="max-w-xl mx-auto py-6 space-y-6 nyaya-enter">
-        <div className="border-b border-[#E5E2DA] pb-5 space-y-1.5">
-          <div className="text-[12px] text-[#9A742B] font-medium inline-flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5" strokeWidth={1.5} />
-            Citizen + Employee Code Required
-          </div>
-          <h1 className="font-editorial text-[34px] font-normal text-[#15191F]">
-            NYAY Admin & Staff Gate
-          </h1>
-          <p className="text-[14px] text-[#555961]">
-            Admin portals are restricted to registered Citizen logins paired
-            with an authorized NYAY employee or Main Big Admin access code.
-          </p>
+      <div className="max-w-lg mx-auto my-12 nyaya-surface rounded-xl p-6 space-y-4 nyaya-enter">
+        <div className="text-[12px] text-[#9A742B] font-medium">
+          Operations Console
         </div>
-
-        {activeUser.role !== "citizen" && (
-          <div className="border-l-2 border-[#9A742B] pl-3.5 py-1 text-[13px] text-[#555961]">
-            Current session is an Advocate ({activeUser.fullName}). Select a
-            Citizen account below and enter your issued staff access code to
-            sign in cleanly.
-          </div>
-        )}
-
-        {gateError && (
-          <div className="border-l-2 border-[#9E2A2B] pl-3.5 py-1 text-[13px] text-[#9E2A2B]">
-            {gateError}
-          </div>
-        )}
-
-        <form
-          onSubmit={handleGateSubmit}
-          className="nyaya-surface rounded-xl p-6 space-y-4"
+        <h1 className="font-editorial text-[26px] font-normal text-[#15191F]">
+          Authorized credentials required
+        </h1>
+        <p className="text-[14px] text-[#555961]">
+          Citizen and Advocate accounts cannot access internal operations. Sign
+          in using your assigned employee credentials.
+        </p>
+        <Link
+          href="/auth?mode=login"
+          className="h-9 px-4 rounded-lg bg-[#14243A] text-white text-[13px] font-medium inline-flex items-center"
         >
-          <div>
-            <label className="block text-[13px] font-medium text-[#15191F] mb-1.5">
-              Sign in as Citizen
-            </label>
-            <select
-              value={gateCitizenId}
-              onChange={(e) => setGateCitizenId(e.target.value)}
-              className="w-full h-10 px-3 rounded-lg border border-[#E5E2DA] bg-[#F7F6F2] text-[14px] text-[#15191F]"
-            >
-              {citizenProfiles.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.aadhaarMatchedName} (Aadhaar XXXX {c.aadhaarLast4})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-[13px] font-medium text-[#15191F] mb-1.5">
-              NYAY Staff / Main Big Admin access code
-            </label>
-            <input
-              required
-              value={gateCode}
-              onChange={(e) => setGateCode(e.target.value)}
-              placeholder="e.g., NYAY-MAIN-2026"
-              className="w-full h-10 px-3 rounded-lg border border-[#E5E2DA] bg-[#F7F6F2] text-[14px] font-mono-meta uppercase placeholder:normal-case"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <button
-              type="submit"
-              className="nyaya-interactive h-10 px-5 rounded-lg bg-[#14243A] text-white text-[13px] font-medium inline-flex items-center gap-2 hover:bg-[#1E3352] cursor-pointer"
-            >
-              <KeyRound className="w-4 h-4" strokeWidth={1.5} />
-              Unlock Admin Console
-            </button>
-
-            <Link
-              href="/auth?mode=login"
-              className="text-[12px] text-[#555961] hover:text-[#15191F] underline underline-offset-4"
-            >
-              Use full sign-in portal →
-            </Link>
-          </div>
-        </form>
-
-        <div className="border-t border-[#E5E2DA] pt-4 text-[12px] text-[#7C8088] space-y-1">
-          <div className="font-medium text-[#555961]">
-            Configured access tiers
-          </div>
-          <p>
-            Main Big Admin (<span className="font-mono-meta">NYAY-MAIN-2026</span>{" "}
-            · Full access + issue/manage employee codes) · KYC Verification
-            Officer (<span className="font-mono-meta">NYAY-KYC-402</span> for
-            Ananya Sharma) · Compliance & Forum Officer (
-            <span className="font-mono-meta">NYAY-COMP-718</span>).
-          </p>
-        </div>
+          Go to sign in
+        </Link>
       </div>
     );
   }
@@ -341,7 +223,7 @@ export default function AdminDashboardPage() {
       employeeName: empName,
       designation: empDesignation,
       accessCode: empCode,
-      assignedCitizenId: empCitizenId,
+      password: empPassword,
       permissions: empPerms,
     });
 
@@ -351,11 +233,12 @@ export default function AdminDashboardPage() {
     }
 
     setStaffNotice(
-      `Issued access code ${res.grant.accessCode} for ${res.grant.employeeName} (${res.grant.designation}).`
+      `Issued employee credentials (${res.grant.accessCode} / ${res.grant.password}) for ${res.grant.employeeName} (${res.grant.designation}).`
     );
     setEmpName("");
     setEmpDesignation("");
     setEmpCode(generateRandomStaffCode("NYAY"));
+    setEmpPassword(`Nyay@${Math.floor(1000 + Math.random() * 8999)}`);
     setEmpPerms(["aadhaar_bar_inspection"]);
   };
 
@@ -385,25 +268,28 @@ export default function AdminDashboardPage() {
             NYAY Governance & Operations
           </h1>
           <p className="text-[13px] text-[#555961]">
-            Signed in as{" "}
+            Staff Identity:{" "}
             <span className="font-medium text-[#15191F]">
               {activeStaffGrant.employeeName}
             </span>{" "}
-            via Citizen{" "}
-            <span className="font-medium text-[#15191F]">
-              {activeUser.aadhaarMatchedName}
+            · Credential{" "}
+            <span className="font-mono-meta text-[#15191F]">
+              {activeStaffGrant.accessCode}
             </span>{" "}
-            (Aadhaar XXXX {activeUser.aadhaarLast4})
+            (Isolated from Citizen & Advocate accounts)
           </p>
         </div>
 
         <button
           type="button"
-          onClick={lockStaffAccess}
+          onClick={() => {
+            signOut();
+            router.push("/auth?mode=login");
+          }}
           className="nyaya-interactive h-9 px-3.5 rounded-lg border border-[#E5E2DA] bg-white hover:bg-[#F7F6F2] text-[12px] font-medium text-[#15191F] inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
         >
-          <Lock className="w-3.5 h-3.5" strokeWidth={1.5} />
-          Lock admin session
+          <LogOut className="w-3.5 h-3.5" strokeWidth={1.5} />
+          Sign out
         </button>
       </div>
 
@@ -774,7 +660,7 @@ export default function AdminDashboardPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[12px] font-medium text-[#15191F] mb-1">
-                    Assigned access code
+                    Assigned employee code
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -796,23 +682,29 @@ export default function AdminDashboardPage() {
 
                 <div>
                   <label className="block text-[12px] font-medium text-[#15191F] mb-1">
-                    Bound Citizen login
+                    Assigned employee password
                   </label>
-                  <select
-                    value={empCitizenId}
-                    onChange={(e) => setEmpCitizenId(e.target.value)}
-                    className="w-full h-10 px-3 rounded-lg border border-[#E5E2DA] bg-[#F7F6F2] text-[13px]"
-                  >
-                    <option value="any">
-                      Any verified Citizen holding this code
-                    </option>
-                    {citizenProfiles.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.aadhaarMatchedName} only (Aadhaar XXXX{" "}
-                        {c.aadhaarLast4})
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex gap-2">
+                    <input
+                      required
+                      minLength={4}
+                      value={empPassword}
+                      onChange={(e) => setEmpPassword(e.target.value)}
+                      className="flex-1 h-10 px-3 rounded-lg border border-[#E5E2DA] bg-[#F7F6F2] text-[13px] font-mono-meta"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEmpPassword(
+                          `Nyay@${Math.floor(1000 + Math.random() * 8999)}`
+                        )
+                      }
+                      className="h-10 px-3 rounded-lg border border-[#E5E2DA] bg-white hover:bg-[#EFEDE7] text-[12px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      New pass
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -871,15 +763,7 @@ export default function AdminDashboardPage() {
             </h2>
 
             <div className="divide-y divide-[#E5E2DA] border-b border-[#E5E2DA]">
-              {state.staffAccessGrants.map((grant) => {
-                const boundCitizen =
-                  grant.assignedCitizenId === "any"
-                    ? "Any Citizen login"
-                    : state.profiles.find(
-                        (p) => p.id === grant.assignedCitizenId
-                      )?.aadhaarMatchedName ?? grant.assignedCitizenId;
-
-                return (
+              {state.staffAccessGrants.map((grant) => (
                   <div key={grant.id} className="py-5 space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="space-y-1">
@@ -913,9 +797,11 @@ export default function AdminDashboardPage() {
                               {grant.accessCode}
                             </span>
                           </span>
-                          <span className="inline-flex items-center gap-1">
-                            <UserCheck className="w-3.5 h-3.5 text-[#7C8088]" />
-                            {boundCitizen}
+                          <span>
+                            Password:{" "}
+                            <span className="font-mono-meta px-1.5 py-0.5 rounded bg-[#EFEDE7] text-[#15191F]">
+                              {grant.password}
+                            </span>
                           </span>
                           <span className="text-[#7C8088]">
                             Issued by {grant.createdBy}
@@ -936,6 +822,20 @@ export default function AdminDashboardPage() {
                           >
                             <RefreshCw className="w-3 h-3" strokeWidth={1.5} />
                             Rotate code
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateStaffAccessGrant(grant.id, {
+                                password: `Nyay@${Math.floor(
+                                  1000 + Math.random() * 8999
+                                )}`,
+                              })
+                            }
+                            className="h-8 px-3 rounded-md border border-[#E5E2DA] bg-white hover:bg-[#F7F6F2] text-[12px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <RefreshCw className="w-3 h-3" strokeWidth={1.5} />
+                            New password
                           </button>
                           <button
                             type="button"
@@ -991,8 +891,7 @@ export default function AdminDashboardPage() {
                       })}
                     </div>
                   </div>
-                );
-              })}
+              ))}
             </div>
           </div>
         </section>

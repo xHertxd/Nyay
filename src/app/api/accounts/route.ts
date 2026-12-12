@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { getDbPool, persistUploadFileToVolume } from "@/lib/db";
+import { getDbPool } from "@/lib/db";
+import { ensureDatabaseSchema } from "@/lib/server/schema";
+import { getActiveSessionFromCookies } from "@/lib/server/auth";
 import type {
   AdminAuditEntry,
   StaffAccessGrant,
@@ -20,11 +22,20 @@ export async function GET() {
   }
 
   try {
+    await ensureDatabaseSchema(pool);
+    const session = await getActiveSessionFromCookies();
+    const isAdmin = session?.kind === "admin";
+
     const usersRes = await pool.query(`
-      select id, full_name, aadhaar_matched_name, aadhaar_last4, aadhaar_verified,
-             verification_status, verification_rejection_reason, role, city,
-             state_bar_council, bar_council_id, enrollment_year, enrollment_date,
-             practice_areas, years_experience, bio, verified
+      select id, unique_code, full_name, aadhaar_matched_name, aadhaar_last4,
+             email, phone, email_verified, phone_verified,
+             aadhaar_verified, verification_status, verification_rejection_reason,
+             role, city, jurisdiction, state_bar_council, bar_council_id,
+             enrollment_year, enrollment_date, lawyer_category,
+             civil_specialties, criminal_specialties, practice_areas,
+             qualifications, years_experience, fee_min, fee_max,
+             public_contact_email, public_contact_phone,
+             cases_won, cases_lost, outcome_definition_note, bio, verified
       from registered_users
       order by created_at asc
     `);
@@ -45,27 +56,14 @@ export async function GET() {
       order by vs.submitted_at desc
     `);
 
-    await pool.query(`
-      create table if not exists staff_access_grants (
-        id text primary key,
-        employee_name text not null,
-        designation text not null,
-        access_code text not null unique,
-        assigned_citizen_id text not null default 'any',
-        permissions text[] not null default '{}',
-        is_main_admin boolean not null default false,
-        is_active boolean not null default true,
-        created_by text not null,
-        created_at timestamptz not null default now()
-      )
-    `);
-
-    const staffRes = await pool.query(`
-      select id, employee_name, designation, access_code, assigned_citizen_id,
-             permissions, is_main_admin, is_active, created_by, created_at
-      from staff_access_grants
-      order by is_main_admin desc, created_at asc
-    `);
+    const staffRes = isAdmin
+      ? await pool.query(`
+          select id, employee_name, designation, access_code, password, assigned_citizen_id,
+                 permissions, is_main_admin, is_active, created_by, created_at
+          from staff_access_grants
+          order by is_main_admin desc, created_at asc
+        `)
+      : { rows: [] };
 
     const logsRes = await pool.query(`
       select id, action, created_at
@@ -76,20 +74,37 @@ export async function GET() {
 
     const profiles: UserProfile[] = usersRes.rows.map((r) => ({
       id: r.id,
+      uniqueCode: r.unique_code ?? undefined,
       fullName: r.full_name,
       aadhaarMatchedName: r.aadhaar_matched_name,
-      aadhaarLast4: String(r.aadhaar_last4).trim(),
+      aadhaarLast4: String(r.aadhaar_last4 ?? "").trim(),
+      email: isAdmin || session?.id === r.id ? r.email ?? undefined : undefined,
+      phone: isAdmin || session?.id === r.id ? r.phone ?? undefined : undefined,
+      emailVerified: Boolean(r.email_verified),
+      phoneVerified: Boolean(r.phone_verified),
       aadhaarVerified: r.aadhaar_verified,
       verificationStatus: r.verification_status,
       verificationRejectionReason: r.verification_rejection_reason ?? undefined,
       role: r.role,
       city: r.city,
+      jurisdiction: r.jurisdiction ?? r.city,
       stateBarCouncil: r.state_bar_council ?? undefined,
       barCouncilId: r.bar_council_id ?? undefined,
       enrollmentYear: r.enrollment_year ?? undefined,
       enrollmentDate: r.enrollment_date ?? undefined,
+      lawyerCategory: r.lawyer_category ?? undefined,
+      civilSpecialties: r.civil_specialties ?? [],
+      criminalSpecialties: r.criminal_specialties ?? [],
       practiceAreas: r.practice_areas ?? [],
+      qualifications: r.qualifications ?? undefined,
       yearsExperience: r.years_experience ?? undefined,
+      feeMin: typeof r.fee_min === "number" ? r.fee_min : undefined,
+      feeMax: typeof r.fee_max === "number" ? r.fee_max : undefined,
+      publicContactEmail: r.public_contact_email ?? undefined,
+      publicContactPhone: r.public_contact_phone ?? undefined,
+      casesWon: typeof r.cases_won === "number" ? r.cases_won : undefined,
+      casesLost: typeof r.cases_lost === "number" ? r.cases_lost : undefined,
+      outcomeDefinitionNote: r.outcome_definition_note ?? undefined,
       bio: r.bio ?? undefined,
       verified: r.verified,
     }));
@@ -140,6 +155,7 @@ export async function GET() {
       employeeName: r.employee_name,
       designation: r.designation,
       accessCode: r.access_code,
+      password: r.password ?? "NyayStaff@2026",
       assignedCitizenId: r.assigned_citizen_id,
       permissions: r.permissions ?? [],
       isMainAdmin: Boolean(r.is_main_admin),
@@ -166,155 +182,28 @@ export async function GET() {
   }
 }
 
-export async function POST(request: Request) {
-  const pool = await getDbPool();
-  if (!pool) {
-    return NextResponse.json({ persisted: false, reason: "no_database_url" });
-  }
-
-  try {
-    const body = (await request.json()) as {
-      profile: UserProfile;
-      submission: VerificationSubmission;
-    };
-
-    const { profile, submission } = body;
-    const aadhaarUploadId = `upl-${submission.id}-aadhaar`;
-    const barUploadId = submission.barCertificateDocument
-      ? `upl-${submission.id}-bar`
-      : null;
-
-    const aadhaarDiskPath = await persistUploadFileToVolume({
-      fileId: aadhaarUploadId,
-      fileName: submission.aadhaarDocument.fileName,
-      dataUrl: submission.aadhaarDocument.dataUrl,
-      previewText: submission.aadhaarDocument.previewText,
-    });
-
-    const barDiskPath =
-      barUploadId && submission.barCertificateDocument
-        ? await persistUploadFileToVolume({
-            fileId: barUploadId,
-            fileName: submission.barCertificateDocument.fileName,
-            dataUrl: submission.barCertificateDocument.dataUrl,
-            previewText: submission.barCertificateDocument.previewText,
-          })
-        : null;
-
-    await pool.query("begin");
-    try {
-      await pool.query(
-        `insert into registered_users (
-          id, full_name, aadhaar_matched_name, aadhaar_last4, aadhaar_verified,
-          verification_status, role, city, state_bar_council, bar_council_id,
-          enrollment_year, enrollment_date, practice_areas, years_experience, bio, verified
-        ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
-        on conflict (id) do nothing`,
-        [
-          profile.id,
-          profile.fullName,
-          profile.aadhaarMatchedName,
-          profile.aadhaarLast4,
-          false,
-          "pending",
-          profile.role,
-          profile.city,
-          profile.stateBarCouncil ?? null,
-          profile.barCouncilId ?? null,
-          profile.enrollmentYear ?? null,
-          profile.enrollmentDate ?? null,
-          profile.practiceAreas ?? [],
-          profile.yearsExperience ?? null,
-          profile.bio ?? null,
-          false,
-        ]
-      );
-
-      await pool.query(
-        `insert into uploaded_files (
-          id, owner_user_id, purpose, file_name, mime_type, size_bytes, storage_path, preview_text, data_url
-        ) values ($1,$2,'aadhaar_copy',$3,$4,$5,$6,$7,$8)`,
-        [
-          aadhaarUploadId,
-          profile.id,
-          submission.aadhaarDocument.fileName,
-          submission.aadhaarDocument.mimeType,
-          submission.aadhaarDocument.sizeBytes,
-          aadhaarDiskPath,
-          submission.aadhaarDocument.previewText ?? null,
-          submission.aadhaarDocument.dataUrl ?? null,
-        ]
-      );
-
-      if (barUploadId && submission.barCertificateDocument) {
-        await pool.query(
-          `insert into uploaded_files (
-            id, owner_user_id, purpose, file_name, mime_type, size_bytes, storage_path, preview_text, data_url
-          ) values ($1,$2,'bar_certificate',$3,$4,$5,$6,$7,$8)`,
-          [
-            barUploadId,
-            profile.id,
-            submission.barCertificateDocument.fileName,
-            submission.barCertificateDocument.mimeType,
-            submission.barCertificateDocument.sizeBytes,
-            barDiskPath,
-            submission.barCertificateDocument.previewText ?? null,
-            submission.barCertificateDocument.dataUrl ?? null,
-          ]
-        );
-      }
-
-      await pool.query(
-        `insert into verification_submissions (
-          id, user_id, role, entered_aadhaar_name, entered_aadhaar_last4, city,
-          state_bar_council, bar_council_id, enrollment_date, practice_areas,
-          aadhaar_upload_id, bar_cert_upload_id, status, submitted_at
-        ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pending',$13)`,
-        [
-          submission.id,
-          profile.id,
-          submission.role,
-          submission.enteredAadhaarName,
-          submission.enteredAadhaarLast4,
-          submission.city,
-          submission.stateBarCouncil ?? null,
-          submission.barCouncilId ?? null,
-          submission.enrollmentDate ?? null,
-          submission.practiceAreas ?? [],
-          aadhaarUploadId,
-          barUploadId,
-          submission.submittedAt,
-        ]
-      );
-
-      await pool.query(
-        `insert into admin_audit_logs (id, action) values ($1, $2)`,
-        [
-          `log-${Date.now()}`,
-          `${
-            submission.role === "lawyer" ? "Advocate" : "Member"
-          } account application submitted by ${submission.enteredAadhaarName} (Aadhaar XXXX ${
-            submission.enteredAadhaarLast4
-          }).`,
-        ]
-      );
-
-      await pool.query("commit");
-    } catch (err) {
-      await pool.query("rollback");
-      throw err;
-    }
-
-    return NextResponse.json({ persisted: true });
-  } catch {
-    return NextResponse.json({ persisted: false }, { status: 500 });
-  }
+export async function POST() {
+  return NextResponse.json(
+    {
+      ok: false,
+      error: "Account registration must go through /api/auth/register with verified Email and Mobile OTPs.",
+    },
+    { status: 403 }
+  );
 }
 
 export async function PATCH(request: Request) {
   const pool = await getDbPool();
   if (!pool) {
-    return NextResponse.json({ persisted: false });
+    return NextResponse.json({ persisted: false }, { status: 503 });
+  }
+
+  const session = await getActiveSessionFromCookies();
+  if (!session || session.kind !== "admin") {
+    return NextResponse.json(
+      { ok: false, error: "Forbidden: administrator authentication required." },
+      { status: 403 }
+    );
   }
 
   try {

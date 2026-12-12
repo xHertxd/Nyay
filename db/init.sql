@@ -1,33 +1,56 @@
--- NYAY Docker PostgreSQL Database Schema
--- Stores registered users (Aadhaar-matched names), verification submissions,
--- uploaded Aadhaar/Bar/case documents, and administrative audit logs.
+-- NYAY Docker PostgreSQL Database Schema (Genuine Production Schema — zero fake seed accounts)
+
+create sequence if not exists seq_citizen_code start 1 increment 1 no cycle;
+create sequence if not exists seq_advocate_code start 1 increment 1 no cycle;
 
 create table if not exists registered_users (
   id text primary key,
+  unique_code text not null unique,
   full_name text not null,
   aadhaar_matched_name text not null,
   aadhaar_last4 char(4) not null,
+  email text unique,
+  phone text unique,
+  email_verified boolean not null default false,
+  phone_verified boolean not null default false,
   aadhaar_verified boolean not null default false,
   verification_status text not null default 'pending' check (verification_status in ('pending', 'approved', 'rejected')),
   verification_rejection_reason text,
   role text not null check (role in ('citizen', 'lawyer')),
   city text not null,
+  jurisdiction text,
   state_bar_council text,
   bar_council_id text,
   enrollment_year integer,
   enrollment_date text,
+  lawyer_category text check (lawyer_category in ('civil', 'criminal', 'both')),
+  civil_specialties text[] not null default '{}',
+  criminal_specialties text[] not null default '{}',
   practice_areas text[] not null default '{}',
+  qualifications text,
   years_experience integer,
+  fee_min integer,
+  fee_max integer,
+  public_contact_email text,
+  public_contact_phone text,
+  cases_won integer,
+  cases_lost integer,
+  outcome_definition_note text,
   bio text,
+  password_hash text,
+  password text,
   verified boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+create index if not exists idx_registered_users_code on registered_users(unique_code);
+create index if not exists idx_registered_users_role_cat on registered_users(role, lawyer_category);
 
 create table if not exists uploaded_files (
   id text primary key,
   owner_user_id text references registered_users(id) on delete set null,
   case_id text,
-  purpose text not null check (purpose in ('aadhaar_copy', 'bar_certificate', 'case_attachment')),
+  purpose text not null check (purpose in ('aadhaar_copy', 'bar_certificate', 'case_attachment', 'offer_attachment')),
   file_name text not null,
   mime_type text not null,
   size_bytes integer not null,
@@ -63,6 +86,211 @@ create table if not exists verification_submissions (
 
 create index if not exists idx_verification_status on verification_submissions(status, submitted_at desc);
 
+create table if not exists otp_verifications (
+  id text primary key,
+  user_id text references registered_users(id) on delete cascade,
+  channel text not null check (channel in ('email', 'phone')),
+  target text not null,
+  purpose text not null default 'registration' check (purpose in ('registration', 'migration')),
+  otp_hash text not null,
+  otp_salt text not null,
+  attempts integer not null default 0,
+  max_attempts integer not null default 5,
+  expires_at timestamptz not null,
+  resend_available_at timestamptz not null,
+  verified_at timestamptz,
+  locked boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_otp_lookup on otp_verifications(channel, target, created_at desc);
+
+create table if not exists rate_limit_buckets (
+  bucket_key text primary key,
+  hits integer not null default 1,
+  window_reset_at timestamptz not null
+);
+
+create table if not exists case_offers (
+  id text primary key,
+  citizen_id text not null references registered_users(id) on delete cascade,
+  case_type text not null check (case_type in ('civil', 'criminal')),
+  specialty text not null,
+  title text not null,
+  anonymised_description text not null,
+  confidential_facts text,
+  document_upload_ids text[] not null default '{}',
+  jurisdiction_city text not null,
+  proposed_fee integer not null check (proposed_fee >= 0),
+  status text not null default 'open' check (status in ('open', 'selected', 'withdrawn', 'closed')),
+  selected_lawyer_id text references registered_users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_case_offers_citizen on case_offers(citizen_id, created_at desc);
+create index if not exists idx_case_offers_status on case_offers(status, case_type);
+
+create table if not exists case_offer_responses (
+  id text primary key,
+  offer_id text not null references case_offers(id) on delete cascade,
+  lawyer_id text not null references registered_users(id) on delete cascade,
+  action text not null check (action in ('accepted_price', 'declined', 'counteroffer')),
+  proposed_fee integer check (proposed_fee >= 0),
+  note text,
+  status text not null default 'pending' check (status in ('pending', 'chosen', 'rejected', 'withdrawn')),
+  created_at timestamptz not null default now(),
+  unique (offer_id, lawyer_id)
+);
+
+create index if not exists idx_offer_responses_offer on case_offer_responses(offer_id);
+
+create table if not exists case_offer_messages (
+  id text primary key,
+  offer_id text not null references case_offers(id) on delete cascade,
+  lawyer_id text not null references registered_users(id) on delete cascade,
+  sender_id text not null references registered_users(id) on delete cascade,
+  sender_role text not null check (sender_role in ('citizen', 'lawyer')),
+  message text not null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_offer_messages_thread on case_offer_messages(offer_id, lawyer_id, created_at asc);
+
+create table if not exists caselink_invitations (
+  id text primary key,
+  offer_id text references case_offers(id) on delete set null,
+  lawyer_id text not null references registered_users(id) on delete restrict,
+  target_citizen_id text references registered_users(id) on delete restrict,
+  entered_citizen_name text not null,
+  entered_citizen_email text not null,
+  entered_citizen_phone text not null,
+  entered_citizen_code text not null,
+  agreed_fee integer not null default 0 check (agreed_fee >= 0),
+  code_hash text not null unique,
+  code_hint text not null,
+  failed_attempts integer not null default 0,
+  max_attempts integer not null default 3,
+  status text not null default 'active' check (status in ('active', 'verified', 'invalidated', 'expired')),
+  expires_at timestamptz not null,
+  verified_at timestamptz,
+  established_case_id text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_caselink_inv_lawyer on caselink_invitations(lawyer_id, created_at desc);
+create index if not exists idx_caselink_inv_hash on caselink_invitations(code_hash);
+
+create table if not exists caselink_verification_attempts (
+  id text primary key,
+  invitation_id text references caselink_invitations(id) on delete set null,
+  actor_user_id text,
+  matched boolean not null,
+  failure_reason text,
+  ip_hash text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists case_workspaces (
+  id text primary key,
+  offer_id text references case_offers(id) on delete set null,
+  invitation_id text unique references caselink_invitations(id) on delete restrict,
+  citizen_id text not null references registered_users(id) on delete restrict,
+  lawyer_id text not null references registered_users(id) on delete restrict,
+  case_reference text not null unique,
+  title text not null,
+  category text not null,
+  case_description text,
+  court_name text not null default 'Jurisdictional Forum',
+  agreed_fee integer not null default 0,
+  case_status text not null default 'Onboarding',
+  connection_status text not null default 'onboarding' check (connection_status in ('onboarding', 'active', 'closed')),
+  onboarding_acknowledged_by_citizen boolean not null default false,
+  onboarding_acknowledged_by_lawyer boolean not null default false,
+  next_hearing_date text,
+  next_hearing_confirmation text check (next_hearing_confirmation in ('tentative', 'confirmed')),
+  next_hearing_source text check (next_hearing_source in ('lawyer_entered', 'court_order_supported')),
+  closed_at timestamptz,
+  closed_by text,
+  closed_reason text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists case_participants (
+  id text primary key,
+  case_id text not null references case_workspaces(id) on delete cascade,
+  user_id text not null references registered_users(id) on delete cascade,
+  role text not null check (role in ('citizen', 'lawyer')),
+  access_level text not null default 'full' check (access_level in ('full', 'read_only', 'revoked')),
+  consent_status text not null default 'granted' check (consent_status in ('pending', 'granted', 'withdrawn')),
+  created_at timestamptz not null default now(),
+  unique (case_id, user_id)
+);
+
+create table if not exists case_hearings (
+  id text primary key,
+  case_id text not null references case_workspaces(id) on delete cascade,
+  court_name text not null,
+  case_reference text not null,
+  hearing_date text not null,
+  previous_hearing_date text,
+  hearing_status text not null check (hearing_status in ('scheduled', 'completed', 'adjourned')),
+  adjournment_reason text,
+  next_hearing_date text,
+  outcome text,
+  next_action_required text,
+  date_confirmation text not null default 'tentative' check (date_confirmation in ('tentative', 'confirmed')),
+  date_source text not null default 'lawyer_entered' check (date_source in ('lawyer_entered', 'court_order_supported')),
+  supporting_attachment_id text,
+  created_by text not null references registered_users(id),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists case_updates (
+  id text primary key,
+  case_id text not null references case_workspaces(id) on delete cascade,
+  sender_id text not null references registered_users(id),
+  update_type text not null,
+  priority text not null default 'routine',
+  title text not null,
+  content text not null,
+  review_status text not null default 'submitted',
+  reviewed_by text references registered_users(id),
+  reviewed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists case_messages (
+  id text primary key,
+  case_id text not null references case_workspaces(id) on delete cascade,
+  sender_id text not null references registered_users(id),
+  message_kind text not null default 'ordinary',
+  message text not null,
+  attachment_ids text[] not null default '{}',
+  read_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists case_timeline (
+  id text primary key,
+  case_id text not null references case_workspaces(id) on delete cascade,
+  event_type text not null,
+  event_description text not null,
+  actor_id text not null references registered_users(id),
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists notifications (
+  id text primary key,
+  user_id text not null references registered_users(id) on delete cascade,
+  case_id text references case_workspaces(id) on delete cascade,
+  notification_type text not null,
+  title text not null,
+  content text not null,
+  read_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
 create table if not exists admin_audit_logs (
   id text primary key,
   action text not null,
@@ -75,108 +303,11 @@ create table if not exists staff_access_grants (
   employee_name text not null,
   designation text not null,
   access_code text not null unique,
-  assigned_citizen_id text not null default 'any',
+  password text not null,
+  assigned_citizen_id text not null default 'none',
   permissions text[] not null default '{}',
   is_main_admin boolean not null default false,
   is_active boolean not null default true,
   created_by text not null,
   created_at timestamptz not null default now()
 );
-
--- Seed verified baseline accounts & pending inspection records
-insert into registered_users (
-  id, full_name, aadhaar_matched_name, aadhaar_last4, aadhaar_verified, verification_status,
-  role, city, state_bar_council, bar_council_id, enrollment_year, enrollment_date,
-  practice_areas, years_experience, bio, verified
-) values
-  (
-    'citizen-ananya', 'Ananya Sharma', 'Ananya Sharma', '4821', true, 'approved',
-    'citizen', 'New Delhi', null, null, null, null, '{}', null, null, true
-  ),
-  (
-    'lawyer-vikram', 'Adv. Vikramaditya Rao', 'Vikramaditya Rao', '7390', true, 'approved',
-    'lawyer', 'New Delhi', 'Bar Council of Delhi', 'D/2847/2014', 2014, '2014-07-18',
-    array['Consumer Protection', 'Civil Recovery', 'Real Estate (RERA)'], 12,
-    'Practises before the Delhi High Court, District Consumer Commissions, and UP RERA on housing delay, civil recovery, and contract matters.', true
-  ),
-  (
-    'lawyer-meera', 'Adv. Meera Nair', 'Meera Nair', '1954', true, 'approved',
-    'lawyer', 'Bengaluru', 'Karnataka State Bar Council', 'KAR/1942/2017', 2017, '2017-08-11',
-    array['Tenancy & Property', 'Employment Disputes', 'Commercial Contracts'], 9,
-    'Civil and employment counsel focusing on commercial leases, gratuity claims, and MSME contract enforcement.', true
-  ),
-  (
-    'lawyer-siddharth-pending', 'Adv. Siddharth Kulkarni', 'Siddharth Kulkarni', '6109', false, 'pending',
-    'lawyer', 'Mumbai', 'Bar Council of Maharashtra & Goa', 'MAH/3188/2016', 2016, '2016-09-05',
-    array['Civil Recovery', 'Commercial Contracts'], 10,
-    'Civil and commercial litigation counsel in Mumbai.', false
-  ),
-  (
-    'citizen-rohan-pending', 'Rohan Malhotra', 'Rohan Malhotra', '9245', false, 'pending',
-    'citizen', 'Chandigarh', null, null, null, null, '{}', null, null, false
-  )
-on conflict (id) do nothing;
-
-insert into uploaded_files (
-  id, owner_user_id, purpose, file_name, mime_type, size_bytes, preview_text
-) values
-  (
-    'upl-aadhaar-siddharth', 'lawyer-siddharth-pending', 'aadhaar_copy',
-    'Aadhaar_Siddharth_Kulkarni_Masked.pdf', 'application/pdf', 214000,
-    E'UIDAI e-Aadhaar Extract (Masked)\nName: Siddharth Kulkarni\nAadhaar Ending: XXXX XXXX 6109\nAddress: Dadar West, Mumbai, Maharashtra'
-  ),
-  (
-    'upl-bar-siddharth', 'lawyer-siddharth-pending', 'bar_certificate',
-    'BCMG_Certificate_of_Practice_MAH3188.pdf', 'application/pdf', 342000,
-    E'BAR COUNCIL OF MAHARASHTRA & GOA\nCertificate of Enrolment & Practice\nAdvocate: Siddharth Kulkarni\nEnrolment No: MAH/3188/2016\nDate of Enrolment: 05 Sep 2016'
-  ),
-  (
-    'upl-aadhaar-rohan', 'citizen-rohan-pending', 'aadhaar_copy',
-    'Aadhaar_Rohan_Malhotra_Masked.pdf', 'application/pdf', 186000,
-    E'UIDAI e-Aadhaar Extract (Masked)\nName: Rohan Malhotra\nAadhaar Ending: XXXX XXXX 9245\nCity: Sector 17, Chandigarh'
-  )
-on conflict (id) do nothing;
-
-insert into verification_submissions (
-  id, user_id, role, entered_aadhaar_name, entered_aadhaar_last4, city,
-  state_bar_council, bar_council_id, enrollment_date, practice_areas,
-  aadhaar_upload_id, bar_cert_upload_id, status, submitted_at
-) values
-  (
-    'ver-pending-adv-1', 'lawyer-siddharth-pending', 'lawyer', 'Siddharth Kulkarni', '6109', 'Mumbai',
-    'Bar Council of Maharashtra & Goa', 'MAH/3188/2016', '2016-09-05',
-    array['Civil Recovery', 'Commercial Contracts'],
-    'upl-aadhaar-siddharth', 'upl-bar-siddharth', 'pending', '2026-12-10T11:20:00Z'
-  ),
-  (
-    'ver-pending-mem-1', 'citizen-rohan-pending', 'citizen', 'Rohan Malhotra', '9245', 'Chandigarh',
-    null, null, null, '{}',
-    'upl-aadhaar-rohan', null, 'pending', '2026-12-11T16:40:00Z'
-  )
-on conflict (id) do nothing;
-
-insert into admin_audit_logs (id, action, created_at) values
-  ('log-1', 'Verified Aadhaar (XXXX 7390) & Bar Council record D/2847/2014 for Adv. Vikramaditya Rao.', '2026-11-12T09:00:00Z'),
-  ('log-2', 'Verified Aadhaar name match (XXXX 4821) for member Ananya Sharma.', '2026-11-12T09:05:00Z')
-on conflict (id) do nothing;
-
-insert into staff_access_grants (
-  id, employee_name, designation, access_code, assigned_citizen_id, permissions,
-  is_main_admin, is_active, created_by, created_at
-) values
-  (
-    'staff-main-admin', 'Hemang Luthra', 'Main Big Admin', 'NYAY-MAIN-2026', 'any',
-    array['aadhaar_bar_inspection', 'user_directory', 'audit_logs', 'forum_moderation', 'case_oversight', 'manage_staff_codes'],
-    true, true, 'System Root', '2026-11-01T09:00:00Z'
-  ),
-  (
-    'staff-kyc-officer', 'Kavya Iyer', 'KYC & Bar Verification Officer', 'NYAY-KYC-402', 'citizen-ananya',
-    array['aadhaar_bar_inspection', 'user_directory'],
-    false, true, 'Hemang Luthra (Main Big Admin)', '2026-11-15T10:30:00Z'
-  ),
-  (
-    'staff-compliance-lead', 'Devansh Kapoor', 'Compliance & Forum Officer', 'NYAY-COMP-718', 'any',
-    array['audit_logs', 'forum_moderation', 'case_oversight'],
-    false, true, 'Hemang Luthra (Main Big Admin)', '2026-11-20T14:15:00Z'
-  )
-on conflict (id) do nothing;

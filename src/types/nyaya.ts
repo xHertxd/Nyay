@@ -12,20 +12,38 @@ export interface VerificationDocumentUpload {
 
 export interface UserProfile {
   id: string;
+  uniqueCode?: string; // Permanent CAXXXXX (Citizen) or ADXXXX (Advocate)
   fullName: string;
   aadhaarMatchedName: string;
   aadhaarLast4: string;
+  email?: string;
+  phone?: string;
+  emailVerified?: boolean;
+  phoneVerified?: boolean;
+  password?: string;
   aadhaarVerified: boolean;
   verificationStatus?: VerificationStatus;
   verificationRejectionReason?: string;
   role: UserRole;
   city: string;
+  jurisdiction?: string;
   stateBarCouncil?: string;
   barCouncilId?: string;
   enrollmentYear?: number;
   enrollmentDate?: string;
+  lawyerCategory?: "civil" | "criminal" | "both";
+  civilSpecialties?: string[];
+  criminalSpecialties?: string[];
   practiceAreas?: string[];
+  qualifications?: string;
   yearsExperience?: number;
+  feeMin?: number | null;
+  feeMax?: number | null;
+  publicContactEmail?: string | null;
+  publicContactPhone?: string | null;
+  casesWon?: number | null;
+  casesLost?: number | null;
+  outcomeDefinitionNote?: string | null;
   bio?: string;
   verified: boolean;
 }
@@ -83,6 +101,7 @@ export interface CaseWorkspace {
   title: string;
   category: string;
   courtName: string;
+  agreedFee?: number;
   caseStatus: CaseStatus;
   connectionStatus: ConnectionStatus;
   onboardingAcknowledgedByCitizen: boolean;
@@ -275,6 +294,11 @@ export interface ForumPost {
   title: string;
   category: string;
   jurisdictionCity: string;
+  flair?: string;
+  isNsfw?: boolean;
+  isLocked?: boolean;
+  isResolved?: boolean;
+  editedAt?: string;
   body: string;
   helpfulVoterIds: string[];
   createdAt: string;
@@ -341,7 +365,8 @@ export interface StaffAccessGrant {
   employeeName: string;
   designation: string;
   accessCode: string;
-  assignedCitizenId: string; // Citizen profile ID or "any"
+  password: string;
+  assignedCitizenId: string;
   permissions: StaffPermission[];
   isMainAdmin: boolean;
   isActive: boolean;
@@ -349,8 +374,74 @@ export interface StaffAccessGrant {
   createdAt: string;
 }
 
+export interface CaseOfferResponse {
+  id: string;
+  offerId: string;
+  lawyerId: string;
+  lawyerName?: string;
+  lawyerUniqueCode?: string;
+  lawyerFeeMin?: number | null;
+  lawyerFeeMax?: number | null;
+  action: "accepted_price" | "declined" | "counteroffer";
+  proposedFee?: number | null;
+  note?: string | null;
+  status: "pending" | "chosen" | "rejected" | "withdrawn";
+  messageCount?: number;
+  createdAt: string;
+}
+
+export interface CaseOfferMessage {
+  id: string;
+  offerId: string;
+  lawyerId: string;
+  senderRole: "citizen" | "lawyer";
+  senderLabel: string;
+  message: string;
+  createdAt: string;
+}
+
+export interface CaseOffer {
+  id: string;
+  citizenId?: string;
+  caseType: "civil" | "criminal";
+  specialty: string;
+  title: string;
+  anonymisedDescription: string;
+  confidentialFacts?: string | null;
+  jurisdictionCity: string;
+  proposedFee: number;
+  status: "open" | "selected" | "withdrawn" | "closed";
+  selectedLawyerId?: string | null;
+  citizenUniqueCode?: string | null;
+  createdAt: string;
+  responses?: CaseOfferResponse[];
+  myResponse?: CaseOfferResponse | null;
+}
+
+export interface CaseLinkInvitation {
+  id: string;
+  offerId?: string | null;
+  lawyerName?: string;
+  lawyerCode?: string;
+  enteredCitizenName?: string;
+  enteredCitizenCode?: string;
+  agreedFee: number;
+  codeHint?: string;
+  failedAttempts: number;
+  maxAttempts: number;
+  status: "active" | "verified" | "invalidated" | "expired";
+  expiresAt: string;
+  verifiedAt?: string | null;
+  establishedCaseId?: string | null;
+  createdAt: string;
+}
+
+export type ActiveSessionKind = "user" | "admin" | "logged_out";
+
 export interface NyayaState {
+  activeSessionKind: ActiveSessionKind;
   activeUserId: string;
+  signedInUserIds: string[];
   activeStaffGrantId: string | null;
   staffAccessGrants: StaffAccessGrant[];
   profiles: UserProfile[];
@@ -371,6 +462,4 @@ export interface NyayaState {
   forumDms: ForumDirectMessage[];
   verificationSubmissions: VerificationSubmission[];
   adminAuditLogs: AdminAuditEntry[];
-  demoStepIndex: number;
-  demoCaseId: string | null;
 }

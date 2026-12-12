@@ -1,6 +1,6 @@
 "use client";
 
-import React, { use, useState } from "react";
+import React, { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, FileText, Lock, X } from "lucide-react";
 import { useNyaya } from "@/lib/nyaya-context";
@@ -17,8 +17,21 @@ export default function CitizenCaseDashboardPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const { state, activeUser, canAccessCase, getProfile, closeConnection } =
-    useNyaya();
+  const {
+    state,
+    activeUser,
+    canAccessCase,
+    getProfile,
+    closeConnection,
+    syncCaseFromServer,
+    dockerDbReady,
+  } = useNyaya();
+
+  useEffect(() => {
+    if (dockerDbReady) {
+      void syncCaseFromServer(id);
+    }
+  }, [id, dockerDbReady, syncCaseFromServer]);
 
   const [closeModalOpen, setCloseModalOpen] = useState(false);
   const [closeReason, setCloseReason] = useState("");

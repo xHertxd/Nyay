@@ -37,7 +37,7 @@ export default function LawyerCasesListPage() {
           href="/lawyer/discover"
           className="h-9 px-4 rounded-md bg-[#14243A] text-white text-[13px] font-medium inline-flex items-center gap-1.5 hover:bg-[#1E3352] w-fit"
         >
-          Discovery deck
+          Anonymous Case Offers
           <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
         </Link>
       </div>
@@ -48,14 +48,14 @@ export default function LawyerCasesListPage() {
             No active CaseLink matters for {activeUser.fullName}
           </h2>
           <p className="text-[14px] text-[#555961] max-w-md mx-auto">
-            Review anonymised requests in the Discovery Deck or switch to an
-            authorised counsel perspective.
+            Review anonymised client offers, consult via pre-CaseLink chat, and
+            issue single-use CaseLink codes once accepted.
           </p>
           <Link
             href="/lawyer/discover"
             className="h-9 px-4 rounded-md bg-[#14243A] text-white text-[13px] font-medium inline-flex items-center gap-1.5"
           >
-            Open Discovery Deck
+            Open Case Offers Queue
           </Link>
         </div>
       ) : (
@@ -85,7 +85,12 @@ export default function LawyerCasesListPage() {
                         {c.title}
                       </div>
                       <div className="text-[13px] text-[#555961]">
-                        Client: {citizen?.fullName} · {c.courtName}
+                        Client: {citizen?.fullName ?? "Authorised Citizen"}
+                        {citizen?.uniqueCode ? ` (${citizen.uniqueCode})` : ""} ·{" "}
+                        {c.courtName}
+                        {typeof c.agreedFee === "number" && c.agreedFee > 0
+                          ? ` · INR ${c.agreedFee.toLocaleString("en-IN")} / hearing`
+                          : ""}
                       </div>
                     </div>
                     <div className="sm:text-right shrink-0">
