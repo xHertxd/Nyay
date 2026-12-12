@@ -217,7 +217,7 @@ export default function LawyerDiscoveryDirectoryPage() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search advocate name, ADXXXX ID, or keyword..."
+              placeholder="Search advocate name, Advocate ID (e.g., AD001), or keyword..."
               className="w-full h-10 pl-9 pr-3 rounded-lg border border-[#E5E2DA] bg-[#F7F6F2] text-[13px]"
             />
           </div>

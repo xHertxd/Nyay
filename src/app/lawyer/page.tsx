@@ -167,7 +167,7 @@ function LawyerHubInner() {
       !citizenCode.trim()
     ) {
       setInviteError(
-        "All citizen matching fields (Full Name, Email, Mobile Number, CAXXXXX ID) are required."
+        "All client matching fields (Full Name, Email, Mobile Number, assigned Client ID) are required."
       );
       return;
     }
@@ -450,10 +450,10 @@ function LawyerHubInner() {
           </h2>
           <p className="text-[13px] text-[#555961]">
             Available strictly for accepted anonymous requests with prior
-            consultation chat. Enter the citizen’s registered Name, Email,
-            Mobile Number, and <span className="font-mono-meta">CAXXXXX</span>{" "}
-            ID. The agreed per-hearing fee is locked automatically from the
-            accepted offer so there is zero fee ambiguity.
+            consultation chat. Enter the client’s registered Name, Email,
+            Mobile Number, and assigned <span className="font-mono-meta">CA</span>{" "}
+            Client ID. The agreed per-hearing fee is locked automatically from
+            the accepted offer so there is zero fee ambiguity.
           </p>
         </div>
 
@@ -526,13 +526,13 @@ function LawyerHubInner() {
             </div>
             <div>
               <label className="block text-[11px] text-[#7C8088] mb-1">
-                Citizen Unique ID (CAXXXXX) *
+                Client ID (auto-assigned at signup, e.g. CA0001) *
               </label>
               <input
                 required
                 value={citizenCode}
                 onChange={(e) => setCitizenCode(e.target.value)}
-                placeholder="e.g. CA00001"
+                placeholder="e.g. CA0001"
                 className="w-full h-10 px-3 rounded-lg border border-[#E5E2DA] bg-[#F7F6F2] font-mono-meta text-[13px] uppercase"
               />
             </div>

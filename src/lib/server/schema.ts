@@ -334,7 +334,7 @@ export async function allocateUniqueUserCode(
 ): Promise<string> {
   const seqName = role === "lawyer" ? "seq_advocate_code" : "seq_citizen_code";
   const prefix = role === "lawyer" ? "AD" : "CA";
-  const padLen = role === "lawyer" ? 4 : 5;
+  const padLen = role === "lawyer" ? 3 : 4;
 
   // Collision-safe atomic allocation loop guarded against manually imported IDs
   for (let i = 0; i < 20; i++) {

@@ -147,12 +147,12 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!citizenName || !citizenEmail || !citizenPhone || !/^CA\d{5,}$/.test(citizenCode)) {
+  if (!citizenName || !citizenEmail || !citizenPhone || !/^CA\d{4,}$/.test(citizenCode)) {
     return NextResponse.json(
       {
         ok: false,
         error:
-          "Enter the citizen's full name, email, mobile number, and CAXXXXX unique identification code.",
+          "Enter the client's full name, email, mobile number, and assigned Client ID (e.g., CA0001).",
       },
       { status: 400 }
     );

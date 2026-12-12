@@ -33,12 +33,12 @@ begin
   for rec in select id, role from registered_users where unique_code is null order by created_at asc loop
     if rec.role = 'lawyer' then
       loop
-        next_code := 'AD' || lpad(nextval('seq_advocate_code')::text, 4, '0');
+        next_code := 'AD' || lpad(nextval('seq_advocate_code')::text, 3, '0');
         exit when not exists (select 1 from registered_users where unique_code = next_code);
       end loop;
     else
       loop
-        next_code := 'CA' || lpad(nextval('seq_citizen_code')::text, 5, '0');
+        next_code := 'CA' || lpad(nextval('seq_citizen_code')::text, 4, '0');
         exit when not exists (select 1 from registered_users where unique_code = next_code);
       end loop;
     end if;

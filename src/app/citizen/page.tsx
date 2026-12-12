@@ -541,9 +541,9 @@ export default function CitizenHubPage() {
               After chatting with an advocate on your anonymous request and
               clicking Accept, enter the single-use code your advocate generates.
               All 5 identity checks (Name, Email, Phone,{" "}
-              <span className="font-mono-meta">CAXXXXX</span> ID, and invitation
-              code) must match exactly. Maximum 3 attempts before permanent
-              invalidation.
+              assigned <span className="font-mono-meta">CA</span> Client ID, and
+              invitation code) must match exactly. Maximum 3 attempts before
+              permanent invalidation.
             </p>
           </div>
         </div>
@@ -1246,8 +1246,8 @@ export default function CitizenHubPage() {
             <ul className="text-[13px] text-[#555961] space-y-1.5 list-disc pl-5">
               <li>
                 Accepting authorises the advocate to issue a single-use CaseLink
-                invitation code referencing your{" "}
-                <span className="font-mono-meta">CAXXXXX</span> ID.
+                invitation code referencing your assigned{" "}
+                <span className="font-mono-meta">CA</span> Client ID.
               </li>
               <li>
                 Once you verify that code, confidential facts and private case
@@ -1329,8 +1329,8 @@ export default function CitizenHubPage() {
                   {inviteCodeInput.trim().toUpperCase()}
                 </span>{" "}
                 requires an exact 5-point match across your registered Name,
-                Email, Mobile Number,{" "}
-                <span className="font-mono-meta">CAXXXXX</span> ID, and code.
+                Email, Mobile Number, assigned{" "}
+                <span className="font-mono-meta">CA</span> Client ID, and code.
               </li>
               <li>
                 Upon success, your private CaseLink collaboration workspace opens

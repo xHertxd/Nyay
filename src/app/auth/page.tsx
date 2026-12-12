@@ -545,10 +545,10 @@ function AuthOnboardingInner() {
           </h1>
           <p className="text-[14px] text-[#555961]">
             {mode === "login"
-              ? "Sign in with your email, CAXXXXX / ADXXXX ID, Aadhaar name, or assigned credential."
+              ? "Sign in with your email, Client ID / Advocate ID, Aadhaar name, or assigned credential."
               : mode === "create"
-              ? "Compulsory Email OTP + Mobile OTP verification, Aadhaar copy, and permanent CAXXXXX / ADXXXX ID issuance."
-              : "Review your permanent identification code, OTP verification status, and professional details."}
+              ? "Compulsory Email OTP + Mobile OTP verification, Aadhaar copy, and automatic Client (CA) / Advocate (AD) numeric ID assignment."
+              : "Review your permanent Client / Advocate ID, OTP verification status, and professional details."}
           </p>
         </div>
 
@@ -626,14 +626,14 @@ function AuthOnboardingInner() {
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             <div>
               <label className="block text-[13px] font-medium text-[#15191F] mb-1">
-                Email, CAXXXXX / ADXXXX ID, or full name
+                Email, Client ID / Advocate ID, or full name
               </label>
               <input
                 required
                 autoComplete="username"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="e.g., user@domain.in or CA00001"
+                placeholder="e.g., user@domain.in or CA0001"
                 className="w-full h-10 px-3 rounded-lg border border-[#E5E2DA] bg-[#F7F6F2] text-[14px]"
               />
             </div>
@@ -687,7 +687,7 @@ function AuthOnboardingInner() {
                   : "border-transparent text-[#7C8088]"
               }`}
             >
-              Citizen Registration (CAXXXXX)
+              Client / Citizen Registration (auto-assigned CA ID)
             </button>
             <button
               type="button"
@@ -698,7 +698,7 @@ function AuthOnboardingInner() {
                   : "border-transparent text-[#7C8088]"
               }`}
             >
-              Advocate Registration (ADXXXX)
+              Advocate Registration (auto-assigned AD ID)
             </button>
           </div>
 
