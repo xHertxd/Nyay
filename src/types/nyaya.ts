@@ -3,6 +3,9 @@ export type UserRole = "citizen" | "lawyer";
 export interface UserProfile {
   id: string;
   fullName: string;
+  aadhaarMatchedName: string;
+  aadhaarLast4: string;
+  aadhaarVerified: boolean;
   role: UserRole;
   city: string;
   barCouncilId?: string;

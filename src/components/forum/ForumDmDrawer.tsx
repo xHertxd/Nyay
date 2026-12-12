@@ -28,11 +28,8 @@ export function ForumDmDrawer({
   } = useNyaya();
 
   const [text, setText] = useState("");
-  const [maskAsAnonymous, setMaskAsAnonymous] = useState(defaultAnonymous);
-
-  useEffect(() => {
-    setMaskAsAnonymous(defaultAnonymous);
-  }, [defaultAnonymous, otherUserId]);
+  const [overrideMask, setOverrideMask] = useState<boolean | null>(null);
+  const maskAsAnonymous = overrideMask ?? defaultAnonymous;
 
   useEffect(() => {
     if (open && otherUserId) {
@@ -184,7 +181,7 @@ export function ForumDmDrawer({
               <input
                 type="checkbox"
                 checked={maskAsAnonymous}
-                onChange={(e) => setMaskAsAnonymous(e.target.checked)}
+                onChange={(e) => setOverrideMask(e.target.checked)}
                 className="accent-[#14243A]"
               />
               Send as Anonymous OP (hide my name in this DM)

@@ -107,7 +107,7 @@ export default function ForumPage() {
       }
     }
     return Array.from(map.values());
-  }, [state.forumDms, activeUser.id]);
+  }, [state, activeUser.id]);
 
   const totalUnreadDms = dmConversations.reduce(
     (acc, c) => acc + c.unreadCount,

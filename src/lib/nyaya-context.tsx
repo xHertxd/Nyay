@@ -210,6 +210,11 @@ export interface NyayaContextValue {
     maskAsAnonymous?: boolean;
   }) => ForumDirectMessage | null;
   markForumDmRead: (otherUserId: string) => void;
+  updateAadhaarProfile: (input: {
+    aadhaarMatchedName: string;
+    aadhaarLast4: string;
+    city?: string;
+  }) => void;
 }
 
 const NyayaContext = createContext<NyayaContextValue | null>(null);
@@ -232,9 +237,25 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
             Array.isArray(parsed.profiles)
           ) {
             const defaults = createInitialNyayaState();
+            const mergedProfiles = parsed.profiles.map((p) => {
+              const fallback = defaults.profiles.find((dp) => dp.id === p.id);
+              return {
+                ...p,
+                aadhaarMatchedName:
+                  p.aadhaarMatchedName ||
+                  fallback?.aadhaarMatchedName ||
+                  p.fullName.replace(/^Adv\.\s*/i, ""),
+                aadhaarLast4: p.aadhaarLast4 || fallback?.aadhaarLast4 || "4821",
+                aadhaarVerified:
+                  typeof p.aadhaarVerified === "boolean"
+                    ? p.aadhaarVerified
+                    : fallback?.aadhaarVerified ?? true,
+              };
+            });
             setState({
               ...defaults,
               ...parsed,
+              profiles: mergedProfiles,
               forumPosts: Array.isArray(parsed.forumPosts)
                 ? parsed.forumPosts
                 : defaults.forumPosts,
@@ -2184,6 +2205,39 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const updateAadhaarProfile = useCallback(
+    (input: {
+      aadhaarMatchedName: string;
+      aadhaarLast4: string;
+      city?: string;
+    }) => {
+      const cleanName = input.aadhaarMatchedName.trim();
+      const cleanLast4 = input.aadhaarLast4.replace(/\D/g, "").slice(-4);
+      if (!cleanName || cleanLast4.length !== 4) return;
+
+      setState((prev) => ({
+        ...prev,
+        profiles: prev.profiles.map((p) => {
+          if (p.id !== prev.activeUserId) return p;
+          return {
+            ...p,
+            fullName:
+              p.role === "lawyer"
+                ? cleanName.startsWith("Adv.")
+                  ? cleanName
+                  : `Adv. ${cleanName}`
+                : cleanName,
+            aadhaarMatchedName: cleanName.replace(/^Adv\.\s*/i, ""),
+            aadhaarLast4: cleanLast4,
+            aadhaarVerified: true,
+            city: input.city?.trim() || p.city,
+          };
+        }),
+      }));
+    },
+    []
+  );
+
   const value: NyayaContextValue = {
     state,
     hydrated,
@@ -2228,6 +2282,7 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
     toggleForumCommentHelpful,
     sendForumDirectMessage,
     markForumDmRead,
+    updateAadhaarProfile,
   };
 
   return <NyayaContext.Provider value={value}>{children}</NyayaContext.Provider>;

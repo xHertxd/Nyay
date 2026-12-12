@@ -8,6 +8,9 @@ create extension if not exists "pgcrypto";
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   full_name text not null,
+  aadhaar_matched_name text not null,
+  aadhaar_last4 char(4),
+  aadhaar_verified boolean not null default false,
   role text not null check (role in ('citizen', 'lawyer')),
   city text,
   bar_council_id text,

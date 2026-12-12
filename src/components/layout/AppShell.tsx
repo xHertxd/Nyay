@@ -10,16 +10,29 @@ import {
   Check,
   ChevronDown,
   Compass,
+  FileSearch,
   FolderKanban,
   Home,
   Menu,
+  MessageSquare,
   MessageSquareText,
+  PenTool,
+  Play,
   RotateCcw,
   ShieldCheck,
+  UserCheck,
   X,
 } from "lucide-react";
 import { useNyaya } from "@/lib/nyaya-context";
 import { formatDateTime } from "@/lib/format";
+
+function getInitials(name: string): string {
+  const cleaned = name.replace(/^Adv\.\s*/i, "").trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "NY";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -36,42 +49,80 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   } = useNyaya();
 
   const [notifOpen, setNotifOpen] = useState(false);
-  const [roleMenuOpen, setRoleMenuOpen] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const isLawyer = activeUser.role === "lawyer";
 
-  const navItems = isLawyer
+  const sidebarSections = isLawyer
     ? [
-        { href: "/lawyer", label: "Hub" },
-        { href: "/lawyer/discover", label: "Discover" },
-        { href: "/forum", label: "Forum" },
-        { href: "/lawyer/cases", label: "CaseLink" },
-        { href: "/assistant", label: "Intelligence" },
-        { href: "/navigator", label: "Navigator" },
+        {
+          label: "Chambers",
+          items: [
+            { href: "/lawyer", label: "Advocate hub", icon: Briefcase },
+            { href: "/lawyer/discover", label: "Discovery deck", icon: Compass },
+            { href: "/lawyer/cases", label: "CaseLink", icon: FolderKanban },
+            { href: "/forum", label: "Legal forum", icon: MessageSquare },
+          ],
+        },
+        {
+          label: "Tools",
+          items: [
+            { href: "/assistant", label: "Ask NYAY", icon: MessageSquareText },
+            { href: "/analyze", label: "Analyze", icon: FileSearch },
+            { href: "/navigator", label: "Justice navigator", icon: BookOpen },
+          ],
+        },
+        {
+          label: "Platform",
+          items: [
+            { href: "/demo", label: "10-step demo", icon: Play },
+            { href: "/auth", label: "Aadhaar & onboarding", icon: UserCheck },
+            { href: "/admin", label: "Admin console", icon: ShieldCheck },
+          ],
+        },
       ]
     : [
-        { href: "/dashboard", label: "Overview" },
-        { href: "/assistant", label: "Intelligence" },
-        { href: "/forum", label: "Forum" },
-        { href: "/connect", label: "Connect" },
-        { href: "/cases", label: "CaseLink" },
-        { href: "/documents", label: "Studio" },
-        { href: "/analyze", label: "Analyze" },
-        { href: "/navigator", label: "Navigator" },
+        {
+          label: "Workspace",
+          items: [
+            { href: "/dashboard", label: "Overview", icon: Home },
+            { href: "/citizen", label: "Citizen hub", icon: UserCheck },
+            { href: "/cases", label: "CaseLink", icon: FolderKanban },
+            { href: "/forum", label: "Legal forum", icon: MessageSquare },
+            { href: "/connect", label: "Connect", icon: Compass },
+          ],
+        },
+        {
+          label: "Tools",
+          items: [
+            { href: "/assistant", label: "Ask NYAY", icon: MessageSquareText },
+            { href: "/analyze", label: "Analyze", icon: FileSearch },
+            { href: "/documents", label: "Document studio", icon: PenTool },
+            { href: "/navigator", label: "Justice navigator", icon: BookOpen },
+          ],
+        },
+        {
+          label: "Platform",
+          items: [
+            { href: "/demo", label: "10-step demo", icon: Play },
+            { href: "/auth", label: "Aadhaar & onboarding", icon: UserCheck },
+            { href: "/admin", label: "Admin console", icon: ShieldCheck },
+          ],
+        },
       ];
 
   const mobileBottomItems = isLawyer
     ? [
         { href: "/lawyer", label: "Hub", icon: Briefcase },
         { href: "/lawyer/discover", label: "Discover", icon: Compass },
+        { href: "/forum", label: "Forum", icon: MessageSquare },
         { href: "/lawyer/cases", label: "CaseLink", icon: FolderKanban },
-        { href: "/navigator", label: "Navigator", icon: BookOpen },
       ]
     : [
         { href: "/dashboard", label: "Overview", icon: Home },
+        { href: "/forum", label: "Forum", icon: MessageSquare },
         { href: "/assistant", label: "Ask NYAY", icon: MessageSquareText },
-        { href: "/connect", label: "Connect", icon: Compass },
         { href: "/cases", label: "CaseLink", icon: FolderKanban },
       ];
 
@@ -83,346 +134,423 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
-  return (
-    <div className="min-h-screen flex flex-col bg-[#F7F6F2] text-[#15191F]">
-      {/* Quiet Top Bar */}
-      <header className="sticky top-0 z-40 h-14 border-b border-[#E5E2DA] bg-[#F7F6F2]/92 backdrop-blur-sm">
-        <div className="max-w-[1160px] mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-6">
-          <div className="flex items-center gap-8 min-w-0">
-            <Link
-              href="/"
-              className="flex items-baseline gap-1.5 shrink-0 focus-visible:rounded"
-            >
-              <span className="text-[16px] font-semibold tracking-tight text-[#14243A]">
-                NYAY.
-              </span>
-              <span className="text-[12px] text-[#9A742B]">न्याय</span>
-            </Link>
+  const aadhaarName =
+    activeUser.aadhaarMatchedName ||
+    activeUser.fullName.replace(/^Adv\.\s*/i, "");
+  const initials = getInitials(aadhaarName);
 
-            <nav
-              aria-label="Primary navigation"
-              className="hidden lg:flex items-center gap-5"
-            >
-              {navItems.map((item) => {
-                const active = isActivePath(item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`text-[13px] whitespace-nowrap transition-colors ${
-                      active
-                        ? "text-[#15191F] font-medium"
-                        : "text-[#7C8088] hover:text-[#15191F]"
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </nav>
+  const renderSidebarLinks = (onNavigate?: () => void) => (
+    <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+      {sidebarSections.map((section) => (
+        <div key={section.label} className="space-y-1">
+          <div className="px-2.5 pb-1 text-[12px] text-[#7C8088]">
+            {section.label}
           </div>
-
-          <div className="flex items-center gap-3 shrink-0">
-            <Link
-              href="/demo"
-              className={`hidden sm:inline-block text-[13px] transition-colors ${
-                isActivePath("/demo")
-                  ? "text-[#15191F] font-medium"
-                  : "text-[#7C8088] hover:text-[#15191F]"
-              }`}
-            >
-              Demo
-            </Link>
-
-            <span className="hidden sm:inline-block w-px h-3.5 bg-[#E5E2DA]" />
-
-            {/* Notification Bell */}
-            <div className="relative">
-              <button
-                type="button"
-                aria-label="Notifications"
-                onClick={() => {
-                  setNotifOpen((v) => !v);
-                  setRoleMenuOpen(false);
-                }}
-                className="relative h-8 w-8 rounded-md hover:bg-[#EFEDE7] transition-colors inline-flex items-center justify-center cursor-pointer text-[#555961]"
-              >
-                <Bell className="w-4 h-4" strokeWidth={1.5} />
-                {unreadNotificationsCount > 0 && (
-                  <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#9A742B]" />
-                )}
-              </button>
-
-              {notifOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-30"
-                    onClick={() => setNotifOpen(false)}
-                  />
-                  <div className="absolute right-0 mt-2 w-[340px] max-w-[calc(100vw-2rem)] z-40 rounded-lg bg-white border border-[#E5E2DA] nyaya-shadow-float overflow-hidden">
-                    <div className="px-4 py-3 border-b border-[#E5E2DA] flex items-center justify-between">
-                      <span className="text-[13px] font-medium text-[#15191F]">
-                        Notifications ({unreadNotificationsCount})
-                      </span>
-                      {unreadNotificationsCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={markAllNotificationsRead}
-                          className="text-[12px] text-[#9A742B] hover:text-[#15191F] cursor-pointer"
-                        >
-                          Mark all read
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="max-h-[340px] overflow-y-auto divide-y divide-[#E5E2DA]">
-                      {myNotifications.length === 0 ? (
-                        <div className="px-4 py-8 text-center text-[13px] text-[#7C8088]">
-                          No notifications for {activeUser.fullName}
-                        </div>
-                      ) : (
-                        myNotifications.map((n) => {
-                          const targetHref =
-                            n.notificationType === "forum_comment" ||
-                            n.notificationType === "forum_dm"
-                              ? "/forum"
-                              : n.caseId
-                              ? isLawyer
-                                ? `/lawyer/cases/${n.caseId}`
-                                : `/cases/${n.caseId}`
-                              : isLawyer
-                              ? "/lawyer"
-                              : "/citizen";
-                          return (
-                            <Link
-                              key={n.id}
-                              href={targetHref}
-                              onClick={() => {
-                                markNotificationRead(n.id);
-                                setNotifOpen(false);
-                              }}
-                              className={`block px-4 py-3 hover:bg-[#F7F6F2] transition-colors ${
-                                !n.readAt ? "bg-[#F5F0E3]/40" : "bg-white"
-                              }`}
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="text-[13px] font-medium text-[#15191F]">
-                                  {n.title}
-                                </div>
-                                {!n.readAt && (
-                                  <span className="w-1.5 h-1.5 rounded-full bg-[#9A742B] shrink-0 mt-1.5" />
-                                )}
-                              </div>
-                              <p className="text-[12px] text-[#555961] mt-1 line-clamp-2">
-                                {n.content}
-                              </p>
-                              <div className="text-[11px] font-mono-meta text-[#7C8088] mt-1">
-                                {formatDateTime(n.createdAt)}
-                              </div>
-                            </Link>
-                          );
-                        })
-                      )}
-                    </div>
-
-                    <div className="px-4 py-2 bg-[#F7F6F2] border-t border-[#E5E2DA] text-[11px] text-[#7C8088]">
-                      In-app alerts only; email delivery requires provider setup.
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-
-            {/* Active Persona Switcher */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setRoleMenuOpen((v) => !v);
-                  setNotifOpen(false);
-                }}
-                className="h-8 px-2.5 rounded-md hover:bg-[#EFEDE7] transition-colors inline-flex items-center gap-1.5 text-[13px] text-[#15191F] cursor-pointer"
-              >
-                <span className="hidden sm:inline font-medium truncate max-w-[140px]">
-                  {activeUser.fullName}
-                </span>
-                <span className="text-[12px] text-[#7C8088]">
-                  {activeUser.role === "lawyer" ? "Advocate" : "Citizen"}
-                </span>
-                <ChevronDown className="w-3.5 h-3.5 text-[#7C8088]" strokeWidth={1.5} />
-              </button>
-
-              {roleMenuOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-30"
-                    onClick={() => setRoleMenuOpen(false)}
-                  />
-                  <div className="absolute right-0 mt-2 w-[280px] z-40 rounded-lg bg-white border border-[#E5E2DA] nyaya-shadow-float overflow-hidden">
-                    <div className="px-3.5 py-2.5 border-b border-[#E5E2DA] text-[12px] text-[#7C8088]">
-                      Switch perspective
-                    </div>
-
-                    <div className="p-1 space-y-0.5">
-                      {state.profiles.map((p) => {
-                        const selected = p.id === activeUser.id;
-                        return (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => {
-                              switchActiveUser(p.id);
-                              setRoleMenuOpen(false);
-                            }}
-                            className={`w-full text-left px-3 py-2 rounded-md flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                              selected
-                                ? "bg-[#F7F6F2] text-[#15191F]"
-                                : "hover:bg-[#F7F6F2]/60 text-[#555961]"
-                            }`}
-                          >
-                            <div>
-                              <div className="text-[13px] font-medium text-[#15191F]">
-                                {p.fullName}
-                              </div>
-                              <div className="text-[11px] text-[#7C8088]">
-                                {p.role === "citizen"
-                                  ? `Citizen · ${p.city}`
-                                  : `Advocate · ${p.barCouncilId}`}
-                              </div>
-                            </div>
-                            {selected && (
-                              <Check className="w-3.5 h-3.5 text-[#9A742B]" strokeWidth={1.75} />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="px-3.5 py-2 border-t border-[#E5E2DA] flex items-center justify-between text-[12px] text-[#555961]">
-                      <Link
-                        href="/auth"
-                        onClick={() => setRoleMenuOpen(false)}
-                        className="hover:text-[#15191F]"
-                      >
-                        Onboarding
-                      </Link>
-                      <Link
-                        href="/admin"
-                        onClick={() => setRoleMenuOpen(false)}
-                        className="hover:text-[#15191F]"
-                      >
-                        Admin
-                      </Link>
-                      <Link
-                        href="/citizen"
-                        onClick={() => setRoleMenuOpen(false)}
-                        className="hover:text-[#15191F]"
-                      >
-                        Citizen Hub
-                      </Link>
-                    </div>
-
-                    <div className="px-3.5 py-2 border-t border-[#E5E2DA] bg-[#F7F6F2] flex items-center justify-between text-[11px] text-[#7C8088]">
-                      <span className="inline-flex items-center gap-1">
-                        <ShieldCheck className="w-3.5 h-3.5 text-[#2D6A4F]" strokeWidth={1.5} />
-                        {supabaseReady ? "Supabase" : "Demo store"}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          resetAllData();
-                          setRoleMenuOpen(false);
-                        }}
-                        className="inline-flex items-center gap-1 text-[#555961] hover:text-[#15191F] cursor-pointer"
-                      >
-                        <RotateCcw className="w-3 h-3" strokeWidth={1.5} />
-                        Reset
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-
-            <button
-              type="button"
-              aria-label="Toggle menu"
-              onClick={() => setMobileMenuOpen((v) => !v)}
-              className="lg:hidden h-8 w-8 rounded-md hover:bg-[#EFEDE7] inline-flex items-center justify-center cursor-pointer"
-            >
-              {mobileMenuOpen ? (
-                <X className="w-4 h-4" strokeWidth={1.5} />
-              ) : (
-                <Menu className="w-4 h-4" strokeWidth={1.5} />
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* Mobile Menu */}
-        {mobileMenuOpen && (
-          <div className="lg:hidden border-b border-[#E5E2DA] bg-white px-4 py-3 space-y-1 max-h-[75vh] overflow-y-auto">
-            {navItems.map((item) => (
+          {section.items.map((item) => {
+            const Icon = item.icon;
+            const active = isActivePath(item.href);
+            return (
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className={`block py-2 px-2 rounded-md text-[14px] ${
-                  isActivePath(item.href)
-                    ? "text-[#15191F] font-medium bg-[#F7F6F2]"
-                    : "text-[#555961]"
+                onClick={onNavigate}
+                className={`h-9 px-2.5 rounded-lg flex items-center gap-2.5 text-[14px] transition-colors ${
+                  active
+                    ? "bg-white text-[#15191F] font-medium border border-[#E5E2DA]"
+                    : "text-[#555961] hover:text-[#15191F] hover:bg-[#EFEDE7]/75"
                 }`}
               >
-                {item.label}
+                <Icon
+                  className={`w-4 h-4 shrink-0 ${
+                    active ? "text-[#9A742B]" : "text-[#7C8088]"
+                  }`}
+                  strokeWidth={1.5}
+                />
+                <span className="truncate">{item.label}</span>
               </Link>
-            ))}
-            <div className="pt-2 border-t border-[#E5E2DA] flex gap-4 text-[13px] text-[#555961] px-2">
-              <Link href="/demo" onClick={() => setMobileMenuOpen(false)}>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex bg-[#F7F6F2] text-[#15191F]">
+      {/* Desktop Left Sidebar */}
+      <aside
+        aria-label="Primary sidebar"
+        className="hidden lg:flex lg:flex-col lg:w-[244px] lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-r border-[#E5E2DA] bg-[#F3F1EB]/70"
+      >
+        <div className="h-14 px-5 border-b border-[#E5E2DA] flex items-center justify-between shrink-0">
+          <Link
+            href="/"
+            className="flex items-baseline gap-1.5 focus-visible:rounded"
+          >
+            <span className="text-[17px] font-semibold tracking-tight text-[#14243A]">
+              NYAY.
+            </span>
+            <span className="text-[12px] text-[#9A742B]">न्याय</span>
+          </Link>
+          <span className="text-[11px] font-mono-meta text-[#7C8088]">
+            CaseLink
+          </span>
+        </div>
+
+        {renderSidebarLinks()}
+
+        <div className="px-4 py-3 border-t border-[#E5E2DA] text-[11px] text-[#7C8088] leading-snug">
+          <div className="text-[#15191F] font-medium">Justice, within reach.</div>
+          <div className="mt-0.5">Hemang Luthra & Atharv Garg</div>
+        </div>
+      </aside>
+
+      {/* Mobile Slide-Over Sidebar */}
+      {mobileSidebarOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 flex">
+          <div
+            className="fixed inset-0 bg-[#15191F]/35 backdrop-blur-[1px]"
+            onClick={() => setMobileSidebarOpen(false)}
+          />
+          <aside className="relative z-10 w-[260px] max-w-[82vw] h-full bg-[#F7F6F2] border-r border-[#E5E2DA] flex flex-col">
+            <div className="h-14 px-4 border-b border-[#E5E2DA] flex items-center justify-between">
+              <Link
+                href="/"
+                onClick={() => setMobileSidebarOpen(false)}
+                className="flex items-baseline gap-1.5"
+              >
+                <span className="text-[17px] font-semibold text-[#14243A]">
+                  NYAY.
+                </span>
+                <span className="text-[12px] text-[#9A742B]">न्याय</span>
+              </Link>
+              <button
+                type="button"
+                aria-label="Close navigation"
+                onClick={() => setMobileSidebarOpen(false)}
+                className="h-8 w-8 rounded-md hover:bg-[#EFEDE7] inline-flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" strokeWidth={1.5} />
+              </button>
+            </div>
+            {renderSidebarLinks(() => setMobileSidebarOpen(false))}
+          </aside>
+        </div>
+      )}
+
+      {/* Right Column: Top Bar + Main Content + Footer */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top Bar with Top-Right Account Icon Holder */}
+        <header className="sticky top-0 z-40 h-14 border-b border-[#E5E2DA] bg-[#F7F6F2]/92 backdrop-blur-sm">
+          <div className="max-w-[1120px] mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+            {/* Left: Mobile Menu + Brand on <lg, subtle tagline on lg+ */}
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                aria-label="Open navigation menu"
+                onClick={() => setMobileSidebarOpen(true)}
+                className="lg:hidden h-8 w-8 rounded-md hover:bg-[#EFEDE7] inline-flex items-center justify-center cursor-pointer"
+              >
+                <Menu className="w-4 h-4" strokeWidth={1.5} />
+              </button>
+
+              <Link
+                href="/"
+                className="lg:hidden flex items-baseline gap-1.5 shrink-0"
+              >
+                <span className="text-[16px] font-semibold tracking-tight text-[#14243A]">
+                  NYAY.
+                </span>
+                <span className="text-[12px] text-[#9A742B]">न्याय</span>
+              </Link>
+
+              <span className="hidden lg:inline text-[12px] text-[#7C8088] truncate">
+                {supabaseReady
+                  ? "Connected to Supabase"
+                  : "Demo mode · Aadhaar-matched identity enabled"}
+              </span>
+            </div>
+
+            {/* Top-Right Corner: Notifications & Account Icon Holder */}
+            <div className="flex items-center gap-2.5 shrink-0">
+              {/* Notification Trigger */}
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label="Notifications"
+                  onClick={() => {
+                    setNotifOpen((v) => !v);
+                    setAccountOpen(false);
+                  }}
+                  className="relative h-9 w-9 rounded-full border border-[#E5E2DA] bg-white hover:bg-[#EFEDE7] transition-colors inline-flex items-center justify-center cursor-pointer text-[#555961]"
+                >
+                  <Bell className="w-4 h-4" strokeWidth={1.5} />
+                  {unreadNotificationsCount > 0 && (
+                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#9A742B]" />
+                  )}
+                </button>
+
+                {notifOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-30"
+                      onClick={() => setNotifOpen(false)}
+                    />
+                    <div className="absolute right-0 mt-2 w-[340px] max-w-[calc(100vw-2rem)] z-40 rounded-xl bg-white border border-[#E5E2DA] nyaya-shadow-float overflow-hidden">
+                      <div className="px-4 py-3 border-b border-[#E5E2DA] flex items-center justify-between">
+                        <span className="text-[13px] font-medium text-[#15191F]">
+                          Notifications ({unreadNotificationsCount})
+                        </span>
+                        {unreadNotificationsCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={markAllNotificationsRead}
+                            className="text-[12px] text-[#9A742B] hover:text-[#15191F] cursor-pointer"
+                          >
+                            Mark all read
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="max-h-[340px] overflow-y-auto divide-y divide-[#E5E2DA]">
+                        {myNotifications.length === 0 ? (
+                          <div className="px-4 py-8 text-center text-[13px] text-[#7C8088]">
+                            No notifications for {aadhaarName}
+                          </div>
+                        ) : (
+                          myNotifications.map((n) => {
+                            const targetHref =
+                              n.notificationType === "forum_comment" ||
+                              n.notificationType === "forum_dm"
+                                ? "/forum"
+                                : n.caseId
+                                ? isLawyer
+                                  ? `/lawyer/cases/${n.caseId}`
+                                  : `/cases/${n.caseId}`
+                                : isLawyer
+                                ? "/lawyer"
+                                : "/citizen";
+                            return (
+                              <Link
+                                key={n.id}
+                                href={targetHref}
+                                onClick={() => {
+                                  markNotificationRead(n.id);
+                                  setNotifOpen(false);
+                                }}
+                                className={`block px-4 py-3 hover:bg-[#F7F6F2] transition-colors ${
+                                  !n.readAt ? "bg-[#F5F0E3]/40" : "bg-white"
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="text-[13px] font-medium text-[#15191F]">
+                                    {n.title}
+                                  </div>
+                                  {!n.readAt && (
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#9A742B] shrink-0 mt-1.5" />
+                                  )}
+                                </div>
+                                <p className="text-[12px] text-[#555961] mt-1 line-clamp-2">
+                                  {n.content}
+                                </p>
+                                <div className="text-[11px] font-mono-meta text-[#7C8088] mt-1">
+                                  {formatDateTime(n.createdAt)}
+                                </div>
+                              </Link>
+                            );
+                          })
+                        )}
+                      </div>
+
+                      <div className="px-4 py-2 bg-[#F7F6F2] border-t border-[#E5E2DA] text-[11px] text-[#7C8088]">
+                        In-app alerts only; email delivery requires provider
+                        setup.
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Top-Right Account Icon Holder (Aadhaar-Matched Name) */}
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label="Account menu"
+                  onClick={() => {
+                    setAccountOpen((v) => !v);
+                    setNotifOpen(false);
+                  }}
+                  className="h-9 pl-1.5 pr-2.5 rounded-full border border-[#E5E2DA] bg-white hover:bg-[#EFEDE7] transition-colors inline-flex items-center gap-2.5 cursor-pointer"
+                >
+                  <span className="relative w-6 h-6 rounded-full bg-[#14243A] text-white text-[11px] font-medium inline-flex items-center justify-center shrink-0">
+                    {initials}
+                    {activeUser.aadhaarVerified && (
+                      <span
+                        title="Aadhaar name matched"
+                        className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#2D6A4F] border-2 border-white"
+                      />
+                    )}
+                  </span>
+                  <span className="hidden sm:flex flex-col items-start leading-none text-left">
+                    <span className="text-[12px] font-medium text-[#15191F] max-w-[140px] truncate">
+                      {aadhaarName}
+                    </span>
+                    <span className="text-[10px] font-mono-meta text-[#7C8088] mt-0.5">
+                      Aadhaar · {activeUser.aadhaarLast4 || "4821"}
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className="w-3.5 h-3.5 text-[#7C8088]"
+                    strokeWidth={1.5}
+                  />
+                </button>
+
+                {accountOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-30"
+                      onClick={() => setAccountOpen(false)}
+                    />
+                    <div className="absolute right-0 mt-2 w-[310px] z-40 rounded-xl bg-white border border-[#E5E2DA] nyaya-shadow-float overflow-hidden">
+                      {/* Aadhaar Verified Identity Summary */}
+                      <div className="px-4 py-3.5 border-b border-[#E5E2DA] bg-[#F7F6F2]/70 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-[#7C8088]">
+                            Account ·{" "}
+                            {activeUser.role === "lawyer"
+                              ? "Advocate"
+                              : "Citizen"}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#2D6A4F]">
+                            <ShieldCheck
+                              className="w-3.5 h-3.5"
+                              strokeWidth={1.5}
+                            />
+                            Aadhaar matched
+                          </span>
+                        </div>
+                        <div className="text-[14px] font-medium text-[#15191F]">
+                          {aadhaarName}
+                        </div>
+                        <div className="font-mono-meta text-[11px] text-[#7C8088]">
+                          Aadhaar XXXX XXXX {activeUser.aadhaarLast4 || "4821"}
+                          {activeUser.barCouncilId
+                            ? ` · Bar ${activeUser.barCouncilId}`
+                            : ""}
+                        </div>
+                      </div>
+
+                      {/* Persona Switcher */}
+                      <div className="p-1.5 space-y-0.5">
+                        <div className="px-2.5 py-1 text-[11px] text-[#7C8088]">
+                          Switch account
+                        </div>
+                        {state.profiles.map((p) => {
+                          const selected = p.id === activeUser.id;
+                          const pAadhaar =
+                            p.aadhaarMatchedName ||
+                            p.fullName.replace(/^Adv\.\s*/i, "");
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => {
+                                switchActiveUser(p.id);
+                                setAccountOpen(false);
+                              }}
+                              className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                selected
+                                  ? "bg-[#F7F6F2] text-[#15191F]"
+                                  : "hover:bg-[#F7F6F2]/60 text-[#555961]"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span className="w-6 h-6 rounded-full bg-[#EFEDE7] text-[#14243A] text-[10px] font-medium inline-flex items-center justify-center shrink-0">
+                                  {getInitials(pAadhaar)}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="text-[13px] font-medium text-[#15191F] truncate">
+                                    {pAadhaar}
+                                  </div>
+                                  <div className="text-[11px] text-[#7C8088] truncate">
+                                    {p.role === "citizen"
+                                      ? `Citizen · Aadhaar ${p.aadhaarLast4}`
+                                      : `Advocate · ${p.barCouncilId}`}
+                                  </div>
+                                </div>
+                              </div>
+                              {selected && (
+                                <Check
+                                  className="w-3.5 h-3.5 text-[#9A742B] shrink-0"
+                                  strokeWidth={1.75}
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="px-3.5 py-2.5 border-t border-[#E5E2DA] flex items-center justify-between text-[12px] text-[#555961]">
+                        <Link
+                          href="/auth"
+                          onClick={() => setAccountOpen(false)}
+                          className="hover:text-[#15191F] font-medium"
+                        >
+                          Edit Aadhaar name
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            resetAllData();
+                            setAccountOpen(false);
+                          }}
+                          className="inline-flex items-center gap-1 text-[#7C8088] hover:text-[#15191F] cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" strokeWidth={1.5} />
+                          Reset
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* Main Content */}
+        <main className="flex-1 w-full max-w-[1120px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 pb-24 md:pb-14">
+          {children}
+        </main>
+
+        {/* Footer */}
+        <footer className="border-t border-[#E5E2DA] pb-20 md:pb-8">
+          <div className="max-w-[1120px] mx-auto px-4 sm:px-6 lg:px-8 py-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-[12px] text-[#7C8088]">
+            <div className="space-y-0.5">
+              <div className="text-[#15191F] font-medium">
+                NYAY. न्याय · Justice, within reach.
+              </div>
+              <div>
+                Built by Hemang Luthra and Atharv Garg · Inspired by UN SDG 16
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-x-5 gap-y-1 text-[#555961]">
+              <Link href="/forum" className="hover:text-[#15191F]">
+                Forum
+              </Link>
+              <Link href="/citizen" className="hover:text-[#15191F]">
+                Citizen Hub
+              </Link>
+              <Link href="/lawyer" className="hover:text-[#15191F]">
+                Advocate Hub
+              </Link>
+              <Link href="/demo" className="hover:text-[#15191F]">
                 Demo
               </Link>
-              <Link href="/auth" onClick={() => setMobileMenuOpen(false)}>
-                Onboarding
-              </Link>
-              <Link href="/admin" onClick={() => setMobileMenuOpen(false)}>
-                Admin
-              </Link>
             </div>
           </div>
-        )}
-      </header>
-
-      {/* Main Canvas */}
-      <main className="flex-1 w-full max-w-[1160px] mx-auto px-4 sm:px-6 py-8 sm:py-12 pb-24 md:pb-16">
-        {children}
-      </main>
-
-      {/* Minimal Footer */}
-      <footer className="border-t border-[#E5E2DA] pb-20 md:pb-10">
-        <div className="max-w-[1160px] mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-[12px] text-[#7C8088]">
-          <div className="space-y-1">
-            <div className="text-[#15191F] font-medium">
-              NYAY. न्याय · Justice, within reach.
-            </div>
-            <div>
-              Built by Hemang Luthra and Atharv Garg · Inspired by UN SDG 16
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-x-5 gap-y-1 text-[#555961]">
-            <Link href="/citizen" className="hover:text-[#15191F]">
-              Citizen Hub
-            </Link>
-            <Link href="/lawyer" className="hover:text-[#15191F]">
-              Advocate Hub
-            </Link>
-            <Link href="/navigator" className="hover:text-[#15191F]">
-              Navigator
-            </Link>
-            <Link href="/demo" className="hover:text-[#15191F]">
-              Demo
-            </Link>
-          </div>
-        </div>
-      </footer>
+        </footer>
+      </div>
 
       {/* Mobile Bottom Nav */}
       <nav

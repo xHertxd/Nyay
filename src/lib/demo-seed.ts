@@ -13,6 +13,9 @@ export function createInitialNyayaState(): NyayaState {
       {
         id: DEMO_USERS.citizen,
         fullName: "Ananya Sharma",
+        aadhaarMatchedName: "Ananya Sharma",
+        aadhaarLast4: "4821",
+        aadhaarVerified: true,
         role: "citizen",
         city: "New Delhi",
         verified: true,
@@ -20,6 +23,9 @@ export function createInitialNyayaState(): NyayaState {
       {
         id: DEMO_USERS.lawyer,
         fullName: "Adv. Vikramaditya Rao",
+        aadhaarMatchedName: "Vikramaditya Rao",
+        aadhaarLast4: "7390",
+        aadhaarVerified: true,
         role: "lawyer",
         city: "New Delhi",
         barCouncilId: "D/2847/2014",
@@ -32,6 +38,9 @@ export function createInitialNyayaState(): NyayaState {
       {
         id: DEMO_USERS.unauthorisedLawyer,
         fullName: "Adv. Meera Nair",
+        aadhaarMatchedName: "Meera Nair",
+        aadhaarLast4: "1954",
+        aadhaarVerified: true,
         role: "lawyer",
         city: "Bengaluru",
         barCouncilId: "KAR/1942/2017",
