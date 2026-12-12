@@ -65,7 +65,6 @@ function AuthOnboardingInner() {
 
   const {
     state,
-    dockerDbReady,
     isAuthenticated,
     isAdminSession,
     emailAndPhoneVerified,
@@ -321,30 +320,28 @@ function AuthOnboardingInner() {
     setBusy(true);
 
     try {
-      if (dockerDbReady || otpConfig?.databaseConfigured) {
-        const res = await fetch("/api/auth/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ identifier, password: secret }),
-        });
-        const data = await res.json();
-        if (res.ok && data.ok) {
-          await refreshServerState();
-          setIdentifier("");
-          setSecret("");
-          if (data.kind === "admin") {
-            router.push("/admin");
-          } else if (data.user?.role === "lawyer") {
-            router.push("/lawyer");
-          } else {
-            router.push("/dashboard");
-          }
-          return;
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier, password: secret }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        await refreshServerState();
+        setIdentifier("");
+        setSecret("");
+        if (data.kind === "admin") {
+          router.push("/admin");
+        } else if (data.user?.role === "lawyer") {
+          router.push("/lawyer");
+        } else {
+          router.push("/dashboard");
         }
-        if (res.status !== 503) {
-          setError(data.error ?? "Invalid credentials.");
-          return;
-        }
+        return;
+      }
+      if (res.status !== 503) {
+        setError(data.error ?? "Invalid credentials.");
+        return;
       }
 
       const localRes = loginAccount({ identifier, secret });

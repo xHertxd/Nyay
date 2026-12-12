@@ -31,6 +31,15 @@ interface StructuredAnswer {
   limitations: string;
 }
 
+interface ClassificationMeta {
+  classification: "civil" | "criminal" | "both";
+  primaryType: "civil" | "criminal";
+  primarySpecialty: string;
+  rationale: string;
+  terminology: { term: string; plainMeaning: string }[];
+  mode: "gemini_ai" | "rule_assisted";
+}
+
 interface ConversationItem {
   id: string;
   question: string;
@@ -38,6 +47,7 @@ interface ConversationItem {
   language: "en" | "hi";
   sourceMode: string;
   detectedCategory: string;
+  classification?: ClassificationMeta;
   structured: StructuredAnswer;
   createdAt: string;
 }
@@ -88,6 +98,7 @@ function AssistantInner() {
         language,
         sourceMode: data.sourceMode,
         detectedCategory: data.detectedCategory,
+        classification: data.classification,
         structured: data.structured,
         createdAt: new Date().toISOString(),
       };
@@ -255,6 +266,16 @@ function AssistantInner() {
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2 text-[12px] font-mono-meta text-[#7D5C1E]">
                     <span>{item.detectedCategory}</span>
+                    {item.classification && (
+                      <>
+                        <span>·</span>
+                        <span className="uppercase">
+                          {item.classification.classification === "both"
+                            ? "Civil & Criminal"
+                            : `${item.classification.classification} Law`}
+                        </span>
+                      </>
+                    )}
                     <span>·</span>
                     <span>
                       {item.sourceMode === "gemini_rag"
@@ -298,7 +319,40 @@ function AssistantInner() {
                   <p className="text-[14px] text-[#0F1E33] leading-relaxed">
                     {item.structured.understanding}
                   </p>
+                  {item.classification && (
+                    <div className="mt-2 rounded-xl bg-[#FAF8F4] border border-[#0F1E33]/10 p-3.5 text-[13px] text-[#435166] space-y-1">
+                      <div className="font-medium text-[#0F1E33]">
+                        Legal Classification:{" "}
+                        {item.classification.classification === "both"
+                          ? "Civil & Criminal Law"
+                          : item.classification.classification === "criminal"
+                          ? "Criminal Law"
+                          : "Civil Law"}{" "}
+                        · Suggested Specialty: {item.classification.primarySpecialty}
+                      </div>
+                      <div>{item.classification.rationale}</div>
+                    </div>
+                  )}
                 </div>
+
+                {item.classification && item.classification.terminology.length > 0 && (
+                  <div className="md:col-span-2 space-y-2">
+                    <h3 className="text-[13px] font-medium text-[#7D5C1E]">
+                      Key legal terms explained simply
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {item.classification.terminology.map((t) => (
+                        <div
+                          key={t.term}
+                          className="rounded-xl bg-[#FAF8F4] border border-[#0F1E33]/10 p-3 text-[13px]"
+                        >
+                          <div className="font-medium text-[#0F1E33]">{t.term}</div>
+                          <div className="text-[#435166] mt-0.5">{t.plainMeaning}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div className="md:col-span-2 space-y-2.5">
                   <h3 className="text-[13px] font-medium text-[#7D5C1E]">

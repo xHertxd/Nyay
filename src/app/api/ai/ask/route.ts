@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { VERIFIED_LEGAL_CORPUS } from "@/lib/legal-corpus";
+import { classifyLegalProblem } from "@/lib/server/ai";
 
 export async function POST(request: Request) {
   try {
@@ -36,6 +37,7 @@ export async function POST(request: Request) {
     const matchedSources = hasGroundedMatch
       ? ranked.filter((r) => r.score > 0).slice(0, 2).map((r) => r.src)
       : [];
+    const classificationInfo = await classifyLegalProblem(question);
 
     const apiKey = process.env.GEMINI_API_KEY;
     let sourceMode: "gemini_rag" | "verified_corpus" = "verified_corpus";
@@ -80,6 +82,7 @@ export async function POST(request: Request) {
         sourceMode: "verified_corpus",
         detectedCategory: body.category || "General Legal Query",
         insufficientEvidence: true,
+        classification: classificationInfo,
         structured: {
           understanding:
             language === "hi"
@@ -120,6 +123,7 @@ export async function POST(request: Request) {
       sourceMode,
       detectedCategory: primary.category,
       insufficientEvidence: false,
+      classification: classificationInfo,
       structured: {
         understanding:
           aiExplanation ||

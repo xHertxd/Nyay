@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDbPool } from "@/lib/db";
 import { ensureDatabaseSchema } from "@/lib/server/schema";
+import { normalizePhone } from "@/lib/server/otp";
 import {
   checkRateLimit,
   getClientIpHash,
@@ -88,6 +89,7 @@ export async function POST(request: Request) {
     }
 
     // 2. Check registered Citizen / Advocate accounts
+    const normalizedPhone = normalizePhone(identifier);
     const userRes = await pool.query(
       `select id, unique_code, role, full_name, aadhaar_matched_name, aadhaar_last4,
               email, phone, email_verified, phone_verified, verified,
@@ -96,8 +98,10 @@ export async function POST(request: Request) {
        where lower(email) = lower($1)
           or upper(unique_code) = upper($1)
           or lower(aadhaar_matched_name) = lower($1)
+          or lower(full_name) = lower($1)
+          or phone = $2
        limit 1`,
-      [identifier]
+      [identifier, normalizedPhone]
     );
     const user = userRes.rows[0];
     if (!user) {

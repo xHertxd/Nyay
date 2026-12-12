@@ -6,6 +6,7 @@ import { ArrowRight, CheckSquare, Lock, Plus, Square, X } from "lucide-react";
 import { useNyaya } from "@/lib/nyaya-context";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { CaseSubNav } from "@/components/caselink/CaseSubNav";
+import { CaseAiSummaryCard } from "@/components/caselink/CaseAiSummaryCard";
 import { CaseTimelineView } from "@/components/caselink/CaseTimelineView";
 import { AccessRestricted } from "@/components/ui/AccessRestricted";
 import { DateVerificationBadges } from "@/components/ui/Badges";
@@ -321,6 +322,8 @@ export default function LawyerCaseDashboardPage({
           </div>
         </section>
       </div>
+
+      <CaseAiSummaryCard caseId={id} />
 
       <CaseTimelineView
         caseId={id}

@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowRight, FileText, Lock, X } from "lucide-react";
 import { useNyaya } from "@/lib/nyaya-context";
 import { daysUntil, formatDate, formatDateTime } from "@/lib/format";
 import { CaseSubNav } from "@/components/caselink/CaseSubNav";
+import { CaseAiSummaryCard } from "@/components/caselink/CaseAiSummaryCard";
 import { CaseTimelineView } from "@/components/caselink/CaseTimelineView";
 import { AccessRestricted } from "@/components/ui/AccessRestricted";
 import { DateVerificationBadges, PriorityBadge } from "@/components/ui/Badges";
@@ -303,6 +304,9 @@ export default function CitizenCaseDashboardPage({
           )}
         </section>
       </div>
+
+      {/* AI Case Update Summarisation */}
+      <CaseAiSummaryCard caseId={id} />
 
       {/* Unified Chronological Timeline */}
       <CaseTimelineView

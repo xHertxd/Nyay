@@ -15,6 +15,7 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   X,
 } from "lucide-react";
 import { useNyaya } from "@/lib/nyaya-context";
@@ -78,6 +79,12 @@ export default function CitizenHubPage() {
   const [proposedFee, setProposedFee] = useState("2500");
   const [offerSubmitting, setOfferSubmitting] = useState(false);
   const [offerFormError, setOfferFormError] = useState<string | null>(null);
+  const [aiClassifying, setAiClassifying] = useState(false);
+  const [aiClassifyNote, setAiClassifyNote] = useState<{
+    classification: "civil" | "criminal" | "both";
+    primarySpecialty: string;
+    rationale: string;
+  } | null>(null);
 
   // Pre-CaseLink Consultation Chat per (offerId:lawyerId)
   const [openThreadKey, setOpenThreadKey] = useState<string | null>(null);
@@ -1156,17 +1163,70 @@ export default function CitizenHubPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] text-[#7C8088] mb-1">
-                  Anonymised Description (visible in advocate queue)
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-[11px] text-[#7C8088]">
+                    Anonymised Description (visible in advocate queue)
+                  </label>
+                  <button
+                    type="button"
+                    disabled={aiClassifying || anonymisedDescription.trim().length < 10}
+                    onClick={async () => {
+                      setAiClassifying(true);
+                      setOfferFormError(null);
+                      try {
+                        const r = await fetch("/api/ai/classify", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            description: `${title} ${anonymisedDescription}`.trim(),
+                          }),
+                        });
+                        const d = await r.json();
+                        if (r.ok && d.ok) {
+                          setCaseType(d.primaryType === "criminal" ? "criminal" : "civil");
+                          if (d.primarySpecialty) setSpecialty(d.primarySpecialty);
+                          setAiClassifyNote({
+                            classification: d.classification,
+                            primarySpecialty: d.primarySpecialty,
+                            rationale: d.rationale,
+                          });
+                        } else {
+                          setOfferFormError(d.error ?? "Unable to classify description.");
+                        }
+                      } catch {
+                        setOfferFormError("Network error while running AI classifier.");
+                      } finally {
+                        setAiClassifying(false);
+                      }
+                    }}
+                    className="text-[11px] font-medium text-[#14243A] hover:underline inline-flex items-center gap-1 disabled:opacity-45 cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3 text-[#9A742B]" />
+                    {aiClassifying ? "Classifying..." : "AI classify issue"}
+                  </button>
+                </div>
                 <textarea
                   required
                   rows={3}
                   value={anonymisedDescription}
                   onChange={(e) => setAnonymisedDescription(e.target.value)}
-                  placeholder="Describe the issue without personal identifying facts"
+                  placeholder="Describe the issue without personal identifying facts (min 10 chars to run AI classify)"
                   className="w-full p-3 rounded-lg border border-[#E5E2DA] bg-[#F7F6F2] text-[13px]"
                 />
+                {aiClassifyNote && (
+                  <div className="mt-2 rounded-lg border border-[#E5C98B] bg-[#FAF6EC] p-3 text-[12px] text-[#15191F] space-y-0.5">
+                    <div className="font-medium">
+                      AI Detected:{" "}
+                      {aiClassifyNote.classification === "both"
+                        ? "Civil & Criminal Law"
+                        : aiClassifyNote.classification === "criminal"
+                        ? "Criminal Law"
+                        : "Civil Law"}{" "}
+                      · Applied specialty: {aiClassifyNote.primarySpecialty}
+                    </div>
+                    <div className="text-[#555961]">{aiClassifyNote.rationale}</div>
+                  </div>
+                )}
               </div>
 
               <div>
