@@ -23,6 +23,9 @@ import type {
   DateConfirmation,
   DateSource,
   DocumentCategory,
+  ForumComment,
+  ForumDirectMessage,
+  ForumPost,
   HearingStatus,
   LegalRequest,
   MessageKind,
@@ -184,6 +187,29 @@ export interface NyayaContextValue {
   // 10-step Demo Mode runner
   executeDemoStep: (step: number) => { message: string; caseId?: string };
   resetDemoScenario: () => void;
+
+  // Community Forum & Direct Messages
+  createForumPost: (input: {
+    title: string;
+    category: string;
+    jurisdictionCity: string;
+    body: string;
+    isAnonymous: boolean;
+  }) => ForumPost;
+  toggleForumPostHelpful: (postId: string) => void;
+  addForumComment: (
+    postId: string,
+    body: string,
+    parentCommentId?: string | null
+  ) => ForumComment | null;
+  toggleForumCommentHelpful: (commentId: string) => void;
+  sendForumDirectMessage: (input: {
+    recipientId: string;
+    message: string;
+    postId?: string | null;
+    maskAsAnonymous?: boolean;
+  }) => ForumDirectMessage | null;
+  markForumDmRead: (otherUserId: string) => void;
 }
 
 const NyayaContext = createContext<NyayaContextValue | null>(null);
@@ -205,7 +231,20 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
             Array.isArray(parsed.cases) &&
             Array.isArray(parsed.profiles)
           ) {
-            setState(parsed);
+            const defaults = createInitialNyayaState();
+            setState({
+              ...defaults,
+              ...parsed,
+              forumPosts: Array.isArray(parsed.forumPosts)
+                ? parsed.forumPosts
+                : defaults.forumPosts,
+              forumComments: Array.isArray(parsed.forumComments)
+                ? parsed.forumComments
+                : defaults.forumComments,
+              forumDms: Array.isArray(parsed.forumDms)
+                ? parsed.forumDms
+                : defaults.forumDms,
+            });
           }
         }
       } catch {
@@ -1963,6 +2002,188 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
     [state.demoCaseId, state.cases]
   );
 
+  const createForumPost = useCallback(
+    (input: {
+      title: string;
+      category: string;
+      jurisdictionCity: string;
+      body: string;
+      isAnonymous: boolean;
+    }): ForumPost => {
+      const post: ForumPost = {
+        id: uid("fp"),
+        authorId: state.activeUserId,
+        isAnonymous: input.isAnonymous,
+        title: input.title.trim(),
+        category: input.category,
+        jurisdictionCity: input.jurisdictionCity.trim() || "India",
+        body: input.body.trim(),
+        helpfulVoterIds: [],
+        createdAt: nowIso(),
+      };
+      setState((prev) => ({
+        ...prev,
+        forumPosts: [post, ...prev.forumPosts],
+      }));
+      return post;
+    },
+    [state.activeUserId]
+  );
+
+  const toggleForumPostHelpful = useCallback((postId: string) => {
+    setState((prev) => ({
+      ...prev,
+      forumPosts: prev.forumPosts.map((p) => {
+        if (p.id !== postId) return p;
+        const voted = p.helpfulVoterIds.includes(prev.activeUserId);
+        return {
+          ...p,
+          helpfulVoterIds: voted
+            ? p.helpfulVoterIds.filter((id) => id !== prev.activeUserId)
+            : [...p.helpfulVoterIds, prev.activeUserId],
+        };
+      }),
+    }));
+  }, []);
+
+  const addForumComment = useCallback(
+    (
+      postId: string,
+      body: string,
+      parentCommentId: string | null = null
+    ): ForumComment | null => {
+      const trimmed = body.trim();
+      const post = state.forumPosts.find((p) => p.id === postId);
+      if (!trimmed || !post) return null;
+
+      const isOp = post.authorId === state.activeUserId;
+      const comment: ForumComment = {
+        id: uid("fc"),
+        postId,
+        parentCommentId,
+        authorId: state.activeUserId,
+        isAnonymousOp: isOp && post.isAnonymous,
+        body: trimmed,
+        helpfulVoterIds: [],
+        createdAt: nowIso(),
+      };
+
+      const timestamp = nowIso();
+      const commenter = state.profiles.find((p) => p.id === state.activeUserId);
+      const notifyUserId =
+        post.authorId !== state.activeUserId ? post.authorId : null;
+
+      setState((prev) => ({
+        ...prev,
+        forumComments: [...prev.forumComments, comment],
+        notifications: notifyUserId
+          ? [
+              {
+                id: uid("notif"),
+                userId: notifyUserId,
+                caseId: null,
+                notificationType: "forum_comment",
+                title: `${commenter?.fullName ?? "An advocate"} commented on your forum post`,
+                content: trimmed.slice(0, 120),
+                readAt: null,
+                createdAt: timestamp,
+              },
+              ...prev.notifications,
+            ]
+          : prev.notifications,
+      }));
+
+      return comment;
+    },
+    [state.forumPosts, state.activeUserId, state.profiles]
+  );
+
+  const toggleForumCommentHelpful = useCallback((commentId: string) => {
+    setState((prev) => ({
+      ...prev,
+      forumComments: prev.forumComments.map((c) => {
+        if (c.id !== commentId) return c;
+        const voted = c.helpfulVoterIds.includes(prev.activeUserId);
+        return {
+          ...c,
+          helpfulVoterIds: voted
+            ? c.helpfulVoterIds.filter((id) => id !== prev.activeUserId)
+            : [...c.helpfulVoterIds, prev.activeUserId],
+        };
+      }),
+    }));
+  }, []);
+
+  const sendForumDirectMessage = useCallback(
+    (input: {
+      recipientId: string;
+      message: string;
+      postId?: string | null;
+      maskAsAnonymous?: boolean;
+    }): ForumDirectMessage | null => {
+      const trimmed = input.message.trim();
+      if (!trimmed || input.recipientId === state.activeUserId) return null;
+      const timestamp = nowIso();
+      const dm: ForumDirectMessage = {
+        id: uid("fdm"),
+        postId: input.postId ?? null,
+        senderId: state.activeUserId,
+        recipientId: input.recipientId,
+        senderMaskedAsAnonymous: Boolean(input.maskAsAnonymous),
+        message: trimmed,
+        readAt: null,
+        createdAt: timestamp,
+      };
+      const sender = state.profiles.find((p) => p.id === state.activeUserId);
+      const senderLabel = input.maskAsAnonymous
+        ? "Anonymous OP"
+        : sender?.fullName ?? "NYAY user";
+
+      setState((prev) => ({
+        ...prev,
+        forumDms: [...prev.forumDms, dm],
+        notifications: [
+          {
+            id: uid("notif"),
+            userId: input.recipientId,
+            caseId: null,
+            notificationType: "forum_dm",
+            title: `Direct message from ${senderLabel}`,
+            content: trimmed.slice(0, 120),
+            readAt: null,
+            createdAt: timestamp,
+          },
+          ...prev.notifications,
+        ],
+      }));
+      return dm;
+    },
+    [state.activeUserId, state.profiles]
+  );
+
+  const markForumDmRead = useCallback((otherUserId: string) => {
+    const timestamp = nowIso();
+    setState((prev) => {
+      const hasUnread = prev.forumDms.some(
+        (d) =>
+          d.senderId === otherUserId &&
+          d.recipientId === prev.activeUserId &&
+          !d.readAt
+      );
+      if (!hasUnread) return prev;
+      return {
+        ...prev,
+        forumDms: prev.forumDms.map((d) =>
+          d.senderId === otherUserId &&
+          d.recipientId === prev.activeUserId &&
+          !d.readAt
+            ? { ...d, readAt: timestamp }
+            : d
+        ),
+      };
+    });
+  }, []);
+
   const value: NyayaContextValue = {
     state,
     hydrated,
@@ -2001,6 +2222,12 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
     markAllNotificationsRead,
     executeDemoStep,
     resetDemoScenario,
+    createForumPost,
+    toggleForumPostHelpful,
+    addForumComment,
+    toggleForumCommentHelpful,
+    sendForumDirectMessage,
+    markForumDmRead,
   };
 
   return <NyayaContext.Provider value={value}>{children}</NyayaContext.Provider>;

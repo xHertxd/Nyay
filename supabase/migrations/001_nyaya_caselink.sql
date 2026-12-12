@@ -460,3 +460,71 @@ create policy "Only authorised case lawyer manages reminders"
   on public.case_reminders for all to authenticated
   using (public.is_case_lawyer(case_id))
   with check (public.is_case_lawyer(case_id) and lawyer_id = auth.uid());
+
+-- =========================================================================
+-- NYAYA COMMUNITY FORUM & DIRECT MESSAGES
+-- =========================================================================
+
+create table if not exists public.forum_posts (
+  id uuid primary key default gen_random_uuid(),
+  author_id uuid not null references public.profiles(id) on delete cascade,
+  is_anonymous boolean not null default false,
+  title text not null,
+  category text not null,
+  jurisdiction_city text not null,
+  body text not null,
+  helpful_voter_ids uuid[] not null default '{}',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_forum_posts_created on public.forum_posts(created_at desc);
+
+create table if not exists public.forum_comments (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid not null references public.forum_posts(id) on delete cascade,
+  parent_comment_id uuid references public.forum_comments(id) on delete cascade,
+  author_id uuid not null references public.profiles(id) on delete cascade,
+  is_anonymous_op boolean not null default false,
+  body text not null,
+  helpful_voter_ids uuid[] not null default '{}',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_forum_comments_post on public.forum_comments(post_id, created_at asc);
+
+create table if not exists public.forum_direct_messages (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid references public.forum_posts(id) on delete set null,
+  sender_id uuid not null references public.profiles(id) on delete cascade,
+  recipient_id uuid not null references public.profiles(id) on delete cascade,
+  sender_masked_as_anonymous boolean not null default false,
+  message text not null,
+  read_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_forum_dm_participants on public.forum_direct_messages(sender_id, recipient_id, created_at asc);
+
+alter table public.forum_posts enable row level security;
+alter table public.forum_comments enable row level security;
+alter table public.forum_direct_messages enable row level security;
+
+create policy "Forum posts readable by authenticated users"
+  on public.forum_posts for select to authenticated using (true);
+create policy "Authors manage own forum posts"
+  on public.forum_posts for insert to authenticated with check (author_id = auth.uid());
+
+create policy "Forum comments readable by authenticated users"
+  on public.forum_comments for select to authenticated using (true);
+create policy "Authenticated users post comments"
+  on public.forum_comments for insert to authenticated with check (author_id = auth.uid());
+
+create policy "Only DM sender and recipient read forum DMs"
+  on public.forum_direct_messages for select to authenticated
+  using (sender_id = auth.uid() or recipient_id = auth.uid());
+create policy "Authenticated users send forum DMs"
+  on public.forum_direct_messages for insert to authenticated
+  with check (sender_id = auth.uid());
+create policy "Recipients mark forum DMs read"
+  on public.forum_direct_messages for update to authenticated
+  using (recipient_id = auth.uid());

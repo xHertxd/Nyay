@@ -45,6 +45,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ? [
         { href: "/lawyer", label: "Hub" },
         { href: "/lawyer/discover", label: "Discover" },
+        { href: "/forum", label: "Forum" },
         { href: "/lawyer/cases", label: "CaseLink" },
         { href: "/assistant", label: "Intelligence" },
         { href: "/navigator", label: "Navigator" },
@@ -52,6 +53,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     : [
         { href: "/dashboard", label: "Overview" },
         { href: "/assistant", label: "Intelligence" },
+        { href: "/forum", label: "Forum" },
         { href: "/connect", label: "Connect" },
         { href: "/cases", label: "CaseLink" },
         { href: "/documents", label: "Studio" },
@@ -180,13 +182,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         </div>
                       ) : (
                         myNotifications.map((n) => {
-                          const targetHref = n.caseId
-                            ? isLawyer
-                              ? `/lawyer/cases/${n.caseId}`
-                              : `/cases/${n.caseId}`
-                            : isLawyer
-                            ? "/lawyer"
-                            : "/citizen";
+                          const targetHref =
+                            n.notificationType === "forum_comment" ||
+                            n.notificationType === "forum_dm"
+                              ? "/forum"
+                              : n.caseId
+                              ? isLawyer
+                                ? `/lawyer/cases/${n.caseId}`
+                                : `/cases/${n.caseId}`
+                              : isLawyer
+                              ? "/lawyer"
+                              : "/citizen";
                           return (
                             <Link
                               key={n.id}

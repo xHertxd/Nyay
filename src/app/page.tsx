@@ -78,6 +78,13 @@ export default function HomePage() {
             <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
           </Link>
           <Link
+            href="/forum"
+            className="text-[#555961] hover:text-[#15191F] inline-flex items-center gap-1 transition-colors"
+          >
+            Legal Forum
+            <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+          </Link>
+          <Link
             href="/demo"
             className="text-[#7C8088] hover:text-[#15191F] transition-colors"
           >

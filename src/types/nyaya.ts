@@ -251,6 +251,40 @@ export interface CaseReminder {
   createdAt: string;
 }
 
+export interface ForumPost {
+  id: string;
+  authorId: string;
+  isAnonymous: boolean;
+  title: string;
+  category: string;
+  jurisdictionCity: string;
+  body: string;
+  helpfulVoterIds: string[];
+  createdAt: string;
+}
+
+export interface ForumComment {
+  id: string;
+  postId: string;
+  parentCommentId: string | null;
+  authorId: string;
+  isAnonymousOp: boolean;
+  body: string;
+  helpfulVoterIds: string[];
+  createdAt: string;
+}
+
+export interface ForumDirectMessage {
+  id: string;
+  postId: string | null;
+  senderId: string;
+  recipientId: string;
+  senderMaskedAsAnonymous: boolean;
+  message: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
 export interface NyayaState {
   activeUserId: string;
   profiles: UserProfile[];
@@ -266,6 +300,9 @@ export interface NyayaState {
   notifications: CaseNotification[];
   notes: CaseNote[];
   reminders: CaseReminder[];
+  forumPosts: ForumPost[];
+  forumComments: ForumComment[];
+  forumDms: ForumDirectMessage[];
   demoStepIndex: number;
   demoCaseId: string | null;
 }
