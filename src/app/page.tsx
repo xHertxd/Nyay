@@ -18,7 +18,8 @@ export default function HomePage() {
 
   const handleQuickExplore = (e: React.FormEvent) => {
     e.preventDefault();
-    router.push("/assistant");
+    const q = quickQuery.trim();
+    router.push(q ? `/assistant?q=${encodeURIComponent(q)}` : "/assistant");
   };
 
   return (
@@ -65,7 +66,7 @@ export default function HomePage() {
               href="/lawyer/discover"
               className="text-[#15191F] font-medium hover:text-[#9A742B] inline-flex items-center gap-1 transition-colors"
             >
-              Advocate Discovery Deck
+              Anonymous Case Offers
               <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
             </Link>
           ) : (

@@ -865,6 +865,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             !emailAndPhoneVerified &&
             pathname !== "/" &&
             pathname !== "/auth" &&
+            pathname !== "/assistant" &&
             pathname !== "/connect" &&
             pathname !== "/navigator" ? (
             <div className="max-w-xl mx-auto my-12 nyaya-surface rounded-xl p-6 space-y-4">
@@ -889,6 +890,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ) : !isAuthenticated &&
             pathname !== "/" &&
             pathname !== "/auth" &&
+            pathname !== "/assistant" &&
             pathname !== "/connect" &&
             pathname !== "/navigator" &&
             !pathname.startsWith("/lawyer/") ? (

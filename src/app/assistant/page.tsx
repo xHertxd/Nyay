@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   Copy,
@@ -55,8 +56,9 @@ const CATEGORIES = [
   "Other legal matters",
 ];
 
-export default function AssistantPage() {
-  const [question, setQuestion] = useState("");
+function AssistantInner() {
+  const searchParams = useSearchParams();
+  const [question, setQuestion] = useState(() => searchParams.get("q") ?? "");
   const [category, setCategory] = useState("Consumer law");
   const [language, setLanguage] = useState<"en" | "hi">("en");
   const [loading, setLoading] = useState(false);
@@ -425,5 +427,19 @@ export default function AssistantPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function AssistantPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="py-12 text-[14px] text-[#7C8088]">
+          Loading NYAI assistant...
+        </div>
+      }
+    >
+      <AssistantInner />
+    </Suspense>
   );
 }
