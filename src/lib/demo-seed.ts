@@ -9,6 +9,52 @@ export const DEMO_USERS = {
 export function createInitialNyayaState(): NyayaState {
   return {
     activeUserId: DEMO_USERS.citizen,
+    activeStaffGrantId: null,
+    staffAccessGrants: [
+      {
+        id: "staff-main-admin",
+        employeeName: "Hemang Luthra",
+        designation: "Main Big Admin",
+        accessCode: "NYAY-MAIN-2026",
+        assignedCitizenId: "any",
+        permissions: [
+          "aadhaar_bar_inspection",
+          "user_directory",
+          "audit_logs",
+          "forum_moderation",
+          "case_oversight",
+          "manage_staff_codes",
+        ],
+        isMainAdmin: true,
+        isActive: true,
+        createdBy: "System Root",
+        createdAt: "2026-11-01T09:00:00Z",
+      },
+      {
+        id: "staff-kyc-officer",
+        employeeName: "Kavya Iyer",
+        designation: "KYC & Bar Verification Officer",
+        accessCode: "NYAY-KYC-402",
+        assignedCitizenId: "citizen-ananya",
+        permissions: ["aadhaar_bar_inspection", "user_directory"],
+        isMainAdmin: false,
+        isActive: true,
+        createdBy: "Hemang Luthra (Main Big Admin)",
+        createdAt: "2026-11-15T10:30:00Z",
+      },
+      {
+        id: "staff-compliance-lead",
+        employeeName: "Devansh Kapoor",
+        designation: "Compliance & Forum Officer",
+        accessCode: "NYAY-COMP-718",
+        assignedCitizenId: "any",
+        permissions: ["audit_logs", "forum_moderation", "case_oversight"],
+        isMainAdmin: false,
+        isActive: true,
+        createdBy: "Hemang Luthra (Main Big Admin)",
+        createdAt: "2026-11-20T14:15:00Z",
+      },
+    ],
     profiles: [
       {
         id: DEMO_USERS.citizen,

@@ -13,13 +13,17 @@ import {
   FileSearch,
   FolderKanban,
   Home,
+  KeyRound,
+  LogIn,
   Menu,
   MessageSquare,
   MessageSquareText,
   PenTool,
   RotateCcw,
+  Settings,
   ShieldCheck,
   UserCheck,
+  UserPlus,
   X,
 } from "lucide-react";
 import { useNyaya } from "@/lib/nyaya-context";
@@ -38,6 +42,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const {
     state,
     activeUser,
+    activeStaffGrant,
+    lockStaffAccess,
     switchActiveUser,
     unreadNotificationsCount,
     myNotifications,
@@ -45,6 +51,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     markAllNotificationsRead,
     resetAllData,
     supabaseReady,
+    dockerDbReady,
   } = useNyaya();
 
   const [notifOpen, setNotifOpen] = useState(false);
@@ -72,13 +79,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             { href: "/navigator", label: "Justice navigator", icon: BookOpen },
           ],
         },
-        {
-          label: "Governance",
-          items: [
-            { href: "/auth", label: "Aadhaar & Bar ID", icon: UserCheck },
-            { href: "/admin", label: "Admin console", icon: ShieldCheck },
-          ],
-        },
       ]
     : [
         {
@@ -99,12 +99,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             { href: "/navigator", label: "Justice navigator", icon: BookOpen },
           ],
         },
-        {
-          label: "Account",
-          items: [
-            { href: "/auth", label: "Aadhaar & onboarding", icon: UserCheck },
-          ],
-        },
+        ...(activeStaffGrant
+          ? [
+              {
+                label: "Staff Access",
+                items: [
+                  {
+                    href: "/admin",
+                    label: activeStaffGrant.isMainAdmin
+                      ? "Main Admin Console"
+                      : "Staff Console",
+                    icon: ShieldCheck,
+                  },
+                ],
+              },
+            ]
+          : []),
       ];
 
   const mobileBottomItems = isLawyer
@@ -350,15 +360,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <span className="text-[12px] text-[#9A742B]">न्याय</span>
               </Link>
 
-              <span className="hidden lg:inline text-[12px] text-[#7C8088] truncate">
-                {supabaseReady
-                  ? "Connected to Supabase"
-                  : "NYAY · Aadhaar-matched workspace"}
-              </span>
+              {(dockerDbReady || supabaseReady) && (
+                <span className="hidden lg:inline text-[12px] text-[#7C8088] truncate">
+                  {dockerDbReady
+                    ? "Docker PostgreSQL connected"
+                    : "Connected to Supabase"}
+                </span>
+              )}
             </div>
 
-            {/* Top-Right Corner: Notifications & Account Icon Holder */}
-            <div className="flex items-center gap-2.5 shrink-0">
+            {/* Top-Right Corner: Login, Create Account, Notifications & Account Icon Holder */}
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="hidden md:flex items-center gap-1 mr-1">
+                <Link
+                  href="/auth?mode=login"
+                  className="h-8 px-3 rounded-full text-[12px] font-medium text-[#555961] hover:text-[#15191F] hover:bg-[#EFEDE7] transition-colors inline-flex items-center gap-1.5"
+                >
+                  <LogIn className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  Log in
+                </Link>
+                <Link
+                  href="/auth?mode=create"
+                  className="h-8 px-3 rounded-full border border-[#E5E2DA] bg-white hover:bg-[#EFEDE7] text-[12px] font-medium text-[#15191F] transition-colors inline-flex items-center gap-1.5"
+                >
+                  <UserPlus className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  Create account
+                </Link>
+              </div>
+
               {/* Notification Trigger */}
               <div className="relative">
                 <button
@@ -382,7 +411,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       className="fixed inset-0 z-30"
                       onClick={() => setNotifOpen(false)}
                     />
-                    <div className="absolute right-0 mt-2 w-[340px] max-w-[calc(100vw-2rem)] z-40 rounded-xl bg-white border border-[#E5E2DA] nyaya-shadow-float overflow-hidden">
+                    <div className="nyaya-pop absolute right-0 mt-2 w-[340px] max-w-[calc(100vw-2rem)] z-40 rounded-xl bg-white border border-[#E5E2DA] nyaya-shadow-float overflow-hidden">
                       <div className="px-4 py-3 border-b border-[#E5E2DA] flex items-center justify-between">
                         <span className="text-[13px] font-medium text-[#15191F]">
                           Notifications ({unreadNotificationsCount})
@@ -507,7 +536,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       className="fixed inset-0 z-30"
                       onClick={() => setAccountOpen(false)}
                     />
-                    <div className="absolute right-0 mt-2 w-[310px] z-40 rounded-xl bg-white border border-[#E5E2DA] nyaya-shadow-float overflow-hidden">
+                    <div className="nyaya-pop absolute right-0 mt-2 w-[320px] z-40 rounded-xl bg-white border border-[#E5E2DA] nyaya-shadow-float overflow-hidden">
                       {/* Aadhaar Verified Identity Summary */}
                       <div className="px-4 py-3.5 border-b border-[#E5E2DA] bg-[#F7F6F2]/70 space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
@@ -515,7 +544,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             Account ·{" "}
                             {activeUser.role === "lawyer"
                               ? "Advocate"
-                              : "Member"}
+                              : "Citizen"}
                           </span>
                           <span
                             className={`inline-flex items-center gap-1 text-[11px] font-medium ${
@@ -546,12 +575,74 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             ? ` · Bar ${activeUser.barCouncilId}`
                             : ""}
                         </div>
+
+                        {activeStaffGrant && (
+                          <div className="pt-2 mt-1 border-t border-[#E5E2DA] flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-[#9A742B] inline-flex items-center gap-1 truncate">
+                              <KeyRound className="w-3 h-3 shrink-0" strokeWidth={1.5} />
+                              {activeStaffGrant.designation}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                lockStaffAccess();
+                                setAccountOpen(false);
+                              }}
+                              className="text-[11px] text-[#7C8088] hover:text-[#15191F] cursor-pointer shrink-0"
+                            >
+                              Lock admin
+                            </button>
+                          </div>
+                        )}
                       </div>
 
-                      {/* Persona Switcher */}
-                      <div className="p-1.5 space-y-0.5">
+                      {/* Primary Top-Right Account Actions: Login, Create Account, Account Management */}
+                      <div className="p-1.5 border-b border-[#E5E2DA] space-y-0.5">
+                        <Link
+                          href="/auth?mode=login"
+                          onClick={() => setAccountOpen(false)}
+                          className="w-full px-2.5 py-2 rounded-lg flex items-center gap-2.5 text-[13px] font-medium text-[#15191F] hover:bg-[#F7F6F2] transition-colors"
+                        >
+                          <LogIn className="w-4 h-4 text-[#555961]" strokeWidth={1.5} />
+                          <span>Log in / Citizen admin code</span>
+                        </Link>
+                        <Link
+                          href="/auth?mode=create"
+                          onClick={() => setAccountOpen(false)}
+                          className="w-full px-2.5 py-2 rounded-lg flex items-center gap-2.5 text-[13px] font-medium text-[#15191F] hover:bg-[#F7F6F2] transition-colors"
+                        >
+                          <UserPlus className="w-4 h-4 text-[#555961]" strokeWidth={1.5} />
+                          <span>Create new account</span>
+                        </Link>
+                        <Link
+                          href="/auth?mode=manage"
+                          onClick={() => setAccountOpen(false)}
+                          className="w-full px-2.5 py-2 rounded-lg flex items-center gap-2.5 text-[13px] font-medium text-[#15191F] hover:bg-[#F7F6F2] transition-colors"
+                        >
+                          <Settings className="w-4 h-4 text-[#555961]" strokeWidth={1.5} />
+                          <span>Account management</span>
+                        </Link>
+                        {activeStaffGrant && (
+                          <Link
+                            href="/admin"
+                            onClick={() => setAccountOpen(false)}
+                            className="w-full px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 text-[13px] font-medium text-[#14243A] bg-[#F5F0E3]/60 hover:bg-[#F5F0E3] transition-colors"
+                          >
+                            <span className="inline-flex items-center gap-2.5">
+                              <ShieldCheck className="w-4 h-4 text-[#9A742B]" strokeWidth={1.5} />
+                              <span>Open Admin Console</span>
+                            </span>
+                            <span className="text-[11px] font-mono-meta text-[#9A742B]">
+                              Active
+                            </span>
+                          </Link>
+                        )}
+                      </div>
+
+                      {/* Quick Profile Switcher */}
+                      <div className="p-1.5 space-y-0.5 max-h-[210px] overflow-y-auto">
                         <div className="px-2.5 py-1 text-[11px] text-[#7C8088]">
-                          Switch account
+                          Quick switch profile
                         </div>
                         {state.profiles.map((p) => {
                           const selected = p.id === activeUser.id;
@@ -582,7 +673,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                                   </div>
                                   <div className="text-[11px] text-[#7C8088] truncate">
                                     {p.role === "citizen"
-                                      ? `Member · Aadhaar ${p.aadhaarLast4}`
+                                      ? `Citizen · Aadhaar ${p.aadhaarLast4}`
                                       : `Advocate · ${p.barCouncilId}`}
                                   </div>
                                 </div>
@@ -600,11 +691,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
                       <div className="px-3.5 py-2.5 border-t border-[#E5E2DA] flex items-center justify-between text-[12px] text-[#555961]">
                         <Link
-                          href="/auth"
+                          href="/auth?mode=manage"
                           onClick={() => setAccountOpen(false)}
                           className="hover:text-[#15191F] font-medium"
                         >
-                          Edit Aadhaar name
+                          Manage Aadhaar details
                         </Link>
                         <button
                           type="button"

@@ -40,6 +40,7 @@ html {
   background-color: var(--nyaya-ivory);
   color: var(--nyaya-ink);
   scroll-behavior: smooth;
+  overscroll-behavior-y: contain;
 }
 
 body {
@@ -49,6 +50,8 @@ body {
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-overflow-scrolling: touch;
+  text-rendering: optimizeLegibility;
 }
 
 .font-editorial {
@@ -86,7 +89,7 @@ body {
 @keyframes nyayaFadeRise {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -94,8 +97,53 @@ body {
   }
 }
 
+@keyframes nyayaMenuPop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .nyaya-enter {
-  animation: nyayaFadeRise 260ms var(--ease-nyaya) both;
+  animation: nyayaFadeRise 380ms var(--ease-nyaya) both;
+}
+
+.nyaya-enter > * {
+  animation: nyayaFadeRise 420ms var(--ease-nyaya) both;
+}
+
+.nyaya-enter > *:nth-child(1) { animation-delay: 20ms; }
+.nyaya-enter > *:nth-child(2) { animation-delay: 55ms; }
+.nyaya-enter > *:nth-child(3) { animation-delay: 90ms; }
+.nyaya-enter > *:nth-child(4) { animation-delay: 125ms; }
+.nyaya-enter > *:nth-child(5) { animation-delay: 160ms; }
+
+.nyaya-pop {
+  transform-origin: top right;
+  animation: nyayaMenuPop 180ms var(--ease-nyaya) both;
+}
+
+.nyaya-interactive {
+  transition: transform 180ms var(--ease-nyaya), background-color 180ms var(--ease-nyaya), border-color 180ms var(--ease-nyaya), opacity 180ms var(--ease-nyaya);
+}
+
+.nyaya-interactive:active {
+  transform: scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .nyaya-enter,
+  .nyaya-enter > *,
+  .nyaya-pop {
+    animation: none !important;
+  }
 }
 
 :focus-visible {

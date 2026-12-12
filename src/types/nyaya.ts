@@ -324,11 +324,35 @@ export interface VerificationSubmission {
 export interface AdminAuditEntry {
   id: string;
   action: string;
+  actorLabel?: string;
   timestamp: string;
+}
+
+export type StaffPermission =
+  | "aadhaar_bar_inspection"
+  | "user_directory"
+  | "audit_logs"
+  | "forum_moderation"
+  | "case_oversight"
+  | "manage_staff_codes";
+
+export interface StaffAccessGrant {
+  id: string;
+  employeeName: string;
+  designation: string;
+  accessCode: string;
+  assignedCitizenId: string; // Citizen profile ID or "any"
+  permissions: StaffPermission[];
+  isMainAdmin: boolean;
+  isActive: boolean;
+  createdBy: string;
+  createdAt: string;
 }
 
 export interface NyayaState {
   activeUserId: string;
+  activeStaffGrantId: string | null;
+  staffAccessGrants: StaffAccessGrant[];
   profiles: UserProfile[];
   requests: LegalRequest[];
   interests: LawyerInterest[];

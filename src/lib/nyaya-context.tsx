@@ -32,6 +32,8 @@ import type {
   NyayaState,
   RequestUrgency,
   ReviewStatus,
+  StaffAccessGrant,
+  StaffPermission,
   TimelineEventType,
   UpdatePriority,
   UpdateType,
@@ -72,12 +74,49 @@ export interface NyayaContextValue {
   state: NyayaState;
   hydrated: boolean;
   supabaseReady: boolean;
+  dockerDbReady: boolean;
   activeUser: UserProfile;
+  activeStaffGrant: StaffAccessGrant | null;
+  hasStaffPermission: (perm: StaffPermission) => boolean;
   unreadNotificationsCount: number;
   myNotifications: CaseNotification[];
 
-  // Role & identity switcher (for demo & multi-party testing)
+  // Account & staff RBAC actions
   switchActiveUser: (userId: string) => void;
+  loginAccount: (input: {
+    userId?: string;
+    aadhaarName?: string;
+    aadhaarLast4?: string;
+    staffAccessCode?: string;
+  }) => {
+    ok: boolean;
+    error?: string;
+    user?: UserProfile;
+    staffGrant?: StaffAccessGrant | null;
+  };
+  unlockStaffAccess: (accessCode: string) => {
+    ok: boolean;
+    error?: string;
+    grant?: StaffAccessGrant;
+  };
+  lockStaffAccess: () => void;
+  createStaffAccessGrant: (input: {
+    employeeName: string;
+    designation: string;
+    accessCode: string;
+    assignedCitizenId: string;
+    permissions: StaffPermission[];
+  }) => { ok: boolean; error?: string; grant?: StaffAccessGrant };
+  updateStaffAccessGrant: (
+    grantId: string,
+    patch: {
+      permissions?: StaffPermission[];
+      accessCode?: string;
+      isActive?: boolean;
+      assignedCitizenId?: string;
+    }
+  ) => { ok: boolean; error?: string };
+  deleteForumPostByStaff: (postId: string) => void;
   resetAllData: () => void;
 
   // Access control checks
@@ -244,6 +283,7 @@ const NyayaContext = createContext<NyayaContextValue | null>(null);
 export function NyayaProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<NyayaState>(() => createInitialNyayaState());
   const [hydrated, setHydrated] = useState(false);
+  const [dockerDbReady, setDockerDbReady] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -295,6 +335,12 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
               adminAuditLogs: Array.isArray(parsed.adminAuditLogs)
                 ? parsed.adminAuditLogs
                 : defaults.adminAuditLogs,
+              staffAccessGrants:
+                Array.isArray(parsed.staffAccessGrants) &&
+                parsed.staffAccessGrants.length > 0
+                  ? parsed.staffAccessGrants
+                  : defaults.staffAccessGrants,
+              activeStaffGrantId: parsed.activeStaffGrantId ?? null,
             });
           }
         }
@@ -303,6 +349,34 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
       } finally {
         setHydrated(true);
       }
+
+      fetch("/api/accounts")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!active || !data || !data.connected) return;
+          setDockerDbReady(true);
+          setState((prev) => ({
+            ...prev,
+            profiles:
+              Array.isArray(data.profiles) && data.profiles.length > 0
+                ? data.profiles
+                : prev.profiles,
+            verificationSubmissions: Array.isArray(data.verificationSubmissions)
+              ? data.verificationSubmissions
+              : prev.verificationSubmissions,
+            adminAuditLogs: Array.isArray(data.adminAuditLogs)
+              ? data.adminAuditLogs
+              : prev.adminAuditLogs,
+            staffAccessGrants:
+              Array.isArray(data.staffAccessGrants) &&
+              data.staffAccessGrants.length > 0
+                ? data.staffAccessGrants
+                : prev.staffAccessGrants,
+          }));
+        })
+        .catch(() => {
+          // Docker DB optional outside Docker environment
+        });
     });
     return () => {
       active = false;
@@ -323,6 +397,32 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
       state.profiles.find((p) => p.id === state.activeUserId) ?? state.profiles[0]
     );
   }, [state.profiles, state.activeUserId]);
+
+  const activeStaffGrant = useMemo(() => {
+    if (!state.activeStaffGrantId || activeUser.role !== "citizen") return null;
+    const grant = state.staffAccessGrants.find(
+      (g) => g.id === state.activeStaffGrantId
+    );
+    if (!grant || !grant.isActive) return null;
+    if (
+      grant.assignedCitizenId !== "any" &&
+      grant.assignedCitizenId !== activeUser.id
+    ) {
+      return null;
+    }
+    return grant;
+  }, [state.activeStaffGrantId, state.staffAccessGrants, activeUser]);
+
+  const hasStaffPermission = useCallback(
+    (perm: StaffPermission) => {
+      if (!activeStaffGrant) return false;
+      return (
+        activeStaffGrant.isMainAdmin ||
+        activeStaffGrant.permissions.includes(perm)
+      );
+    },
+    [activeStaffGrant]
+  );
 
   const myNotifications = useMemo(
     () =>
@@ -386,8 +486,383 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
   );
 
   const switchActiveUser = useCallback((userId: string) => {
-    setState((prev) => ({ ...prev, activeUserId: userId }));
+    setState((prev) => ({
+      ...prev,
+      activeUserId: userId,
+      activeStaffGrantId: null,
+    }));
   }, []);
+
+  const loginAccount = useCallback(
+    (input: {
+      userId?: string;
+      aadhaarName?: string;
+      aadhaarLast4?: string;
+      staffAccessCode?: string;
+    }) => {
+      let target: UserProfile | undefined;
+      if (input.userId) {
+        target = state.profiles.find((p) => p.id === input.userId);
+      } else {
+        const cleanName = (input.aadhaarName ?? "").trim().toLowerCase();
+        const cleanLast4 = (input.aadhaarLast4 ?? "").replace(/\D/g, "");
+        target = state.profiles.find(
+          (p) =>
+            p.aadhaarMatchedName.trim().toLowerCase() === cleanName &&
+            p.aadhaarLast4 === cleanLast4
+        );
+      }
+
+      if (!target) {
+        return {
+          ok: false,
+          error:
+            "No matching account found. Check your Aadhaar name and last 4 digits, or create a new account.",
+        };
+      }
+
+      const code = (input.staffAccessCode ?? "").trim().toUpperCase();
+      if (!code) {
+        setState((prev) => ({
+          ...prev,
+          activeUserId: target.id,
+          activeStaffGrantId: null,
+        }));
+        return { ok: true, user: target, staffGrant: null };
+      }
+
+      if (target.role !== "citizen") {
+        return {
+          ok: false,
+          error:
+            "Admin and NYAY employee access codes can only be activated when logging in as a Citizen account.",
+        };
+      }
+
+      const grant = state.staffAccessGrants.find(
+        (g) => g.accessCode.trim().toUpperCase() === code
+      );
+      if (!grant) {
+        return {
+          ok: false,
+          error: "Invalid NYAY employee or Main Admin access code.",
+        };
+      }
+      if (!grant.isActive) {
+        return {
+          ok: false,
+          error:
+            "This employee access code has been revoked or suspended by the Main Big Admin.",
+        };
+      }
+      if (
+        grant.assignedCitizenId !== "any" &&
+        grant.assignedCitizenId !== target.id
+      ) {
+        return {
+          ok: false,
+          error:
+            "This employee access code is assigned to a different Citizen account.",
+        };
+      }
+
+      const timestamp = nowIso();
+      setState((prev) => ({
+        ...prev,
+        activeUserId: target.id,
+        activeStaffGrantId: grant.id,
+        adminAuditLogs: [
+          {
+            id: uid("log"),
+            action: `${grant.employeeName} (${grant.designation}) unlocked staff session via Citizen login ${target.aadhaarMatchedName}.`,
+            actorLabel: `${grant.employeeName} · ${grant.designation}`,
+            timestamp,
+          },
+          ...prev.adminAuditLogs,
+        ],
+      }));
+
+      return { ok: true, user: target, staffGrant: grant };
+    },
+    [state.profiles, state.staffAccessGrants]
+  );
+
+  const unlockStaffAccess = useCallback(
+    (accessCode: string) => {
+      if (activeUser.role !== "citizen") {
+        return {
+          ok: false,
+          error:
+            "Admin access requires logging in as a Citizen account with a valid staff access code.",
+        };
+      }
+
+      const code = accessCode.trim().toUpperCase();
+      const grant = state.staffAccessGrants.find(
+        (g) => g.accessCode.trim().toUpperCase() === code
+      );
+      if (!grant) {
+        return {
+          ok: false,
+          error: "Unrecognized NYAY employee or Main Admin access code.",
+        };
+      }
+      if (!grant.isActive) {
+        return {
+          ok: false,
+          error: "This access code has been suspended by the Main Big Admin.",
+        };
+      }
+      if (
+        grant.assignedCitizenId !== "any" &&
+        grant.assignedCitizenId !== activeUser.id
+      ) {
+        return {
+          ok: false,
+          error:
+            "This access code is assigned to a specific NYAY Citizen account.",
+        };
+      }
+
+      const timestamp = nowIso();
+      setState((prev) => ({
+        ...prev,
+        activeStaffGrantId: grant.id,
+        adminAuditLogs: [
+          {
+            id: uid("log"),
+            action: `${grant.employeeName} (${grant.designation}) signed into NYAY Admin Console as Citizen ${activeUser.aadhaarMatchedName}.`,
+            actorLabel: `${grant.employeeName} · ${grant.designation}`,
+            timestamp,
+          },
+          ...prev.adminAuditLogs,
+        ],
+      }));
+
+      return { ok: true, grant };
+    },
+    [activeUser, state.staffAccessGrants]
+  );
+
+  const lockStaffAccess = useCallback(() => {
+    setState((prev) => ({ ...prev, activeStaffGrantId: null }));
+  }, []);
+
+  const createStaffAccessGrant = useCallback(
+    (input: {
+      employeeName: string;
+      designation: string;
+      accessCode: string;
+      assignedCitizenId: string;
+      permissions: StaffPermission[];
+    }) => {
+      if (
+        !activeStaffGrant ||
+        (!activeStaffGrant.isMainAdmin &&
+          !activeStaffGrant.permissions.includes("manage_staff_codes"))
+      ) {
+        return {
+          ok: false,
+          error: "Only the Main Big Admin can create employee access codes.",
+        };
+      }
+
+      const cleanCode = input.accessCode.trim().toUpperCase();
+      if (!input.employeeName.trim() || !input.designation.trim() || cleanCode.length < 4) {
+        return {
+          ok: false,
+          error:
+            "Provide the employee name, designation, and an access code of at least 4 characters.",
+        };
+      }
+
+      if (
+        state.staffAccessGrants.some(
+          (g) => g.accessCode.trim().toUpperCase() === cleanCode
+        )
+      ) {
+        return {
+          ok: false,
+          error: "An employee already uses this access code. Choose another.",
+        };
+      }
+
+      const timestamp = nowIso();
+      const actorLabel = `${activeStaffGrant.employeeName} (${activeStaffGrant.designation})`;
+      const grant: StaffAccessGrant = {
+        id: uid("staff"),
+        employeeName: input.employeeName.trim(),
+        designation: input.designation.trim(),
+        accessCode: cleanCode,
+        assignedCitizenId: input.assignedCitizenId || "any",
+        permissions: Array.from(new Set(input.permissions)),
+        isMainAdmin: false,
+        isActive: true,
+        createdBy: actorLabel,
+        createdAt: timestamp,
+      };
+
+      setState((prev) => ({
+        ...prev,
+        staffAccessGrants: [...prev.staffAccessGrants, grant],
+        adminAuditLogs: [
+          {
+            id: uid("log"),
+            action: `${actorLabel} created access code ${grant.accessCode} for ${grant.employeeName} (${grant.designation}) with [${grant.permissions.join(", ") || "no"}].`,
+            actorLabel,
+            timestamp,
+          },
+          ...prev.adminAuditLogs,
+        ],
+      }));
+
+      void fetch("/api/staff", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grant, actorLabel }),
+      }).catch(() => {});
+
+      return { ok: true, grant };
+    },
+    [activeStaffGrant, state.staffAccessGrants]
+  );
+
+  const updateStaffAccessGrant = useCallback(
+    (
+      grantId: string,
+      patch: {
+        permissions?: StaffPermission[];
+        accessCode?: string;
+        isActive?: boolean;
+        assignedCitizenId?: string;
+      }
+    ) => {
+      if (
+        !activeStaffGrant ||
+        (!activeStaffGrant.isMainAdmin &&
+          !activeStaffGrant.permissions.includes("manage_staff_codes"))
+      ) {
+        return {
+          ok: false,
+          error: "Only the Main Big Admin can modify employee access.",
+        };
+      }
+
+      const target = state.staffAccessGrants.find((g) => g.id === grantId);
+      if (!target) {
+        return { ok: false, error: "Employee record not found." };
+      }
+      if (target.isMainAdmin && patch.isActive === false) {
+        return {
+          ok: false,
+          error: "Main Big Admin root access cannot be deactivated.",
+        };
+      }
+
+      const nextCode = patch.accessCode?.trim().toUpperCase();
+      if (
+        nextCode &&
+        state.staffAccessGrants.some(
+          (g) =>
+            g.id !== grantId &&
+            g.accessCode.trim().toUpperCase() === nextCode
+        )
+      ) {
+        return {
+          ok: false,
+          error: "That access code is already assigned to another employee.",
+        };
+      }
+
+      const nextPermissions = target.isMainAdmin
+        ? target.permissions
+        : patch.permissions ?? target.permissions;
+
+      const timestamp = nowIso();
+      const actorLabel = `${activeStaffGrant.employeeName} (${activeStaffGrant.designation})`;
+
+      setState((prev) => ({
+        ...prev,
+        staffAccessGrants: prev.staffAccessGrants.map((g) =>
+          g.id === grantId
+            ? {
+                ...g,
+                permissions: nextPermissions,
+                accessCode: nextCode ?? g.accessCode,
+                isActive:
+                  typeof patch.isActive === "boolean"
+                    ? patch.isActive
+                    : g.isActive,
+                assignedCitizenId:
+                  patch.assignedCitizenId ?? g.assignedCitizenId,
+              }
+            : g
+        ),
+        activeStaffGrantId:
+          patch.isActive === false && prev.activeStaffGrantId === grantId
+            ? null
+            : prev.activeStaffGrantId,
+        adminAuditLogs: [
+          {
+            id: uid("log"),
+            action: `${actorLabel} updated permissions/code for ${target.employeeName} (${target.designation}).`,
+            actorLabel,
+            timestamp,
+          },
+          ...prev.adminAuditLogs,
+        ],
+      }));
+
+      void fetch("/api/staff", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          grantId,
+          permissions: nextPermissions,
+          accessCode: nextCode,
+          isActive: patch.isActive,
+          assignedCitizenId: patch.assignedCitizenId,
+          actorLabel,
+        }),
+      }).catch(() => {});
+
+      return { ok: true };
+    },
+    [activeStaffGrant, state.staffAccessGrants]
+  );
+
+  const deleteForumPostByStaff = useCallback(
+    (postId: string) => {
+      if (
+        !activeStaffGrant ||
+        (!activeStaffGrant.isMainAdmin &&
+          !activeStaffGrant.permissions.includes("forum_moderation"))
+      ) {
+        return;
+      }
+      const timestamp = nowIso();
+      const actorLabel = `${activeStaffGrant.employeeName} (${activeStaffGrant.designation})`;
+      setState((prev) => {
+        const post = prev.forumPosts.find((p) => p.id === postId);
+        if (!post) return prev;
+        return {
+          ...prev,
+          forumPosts: prev.forumPosts.filter((p) => p.id !== postId),
+          forumComments: prev.forumComments.filter((c) => c.postId !== postId),
+          adminAuditLogs: [
+            {
+              id: uid("log"),
+              action: `${actorLabel} removed Legal Forum thread "${post.title}".`,
+              actorLabel,
+              timestamp,
+            },
+            ...prev.adminAuditLogs,
+          ],
+        };
+      });
+    },
+    [activeStaffGrant]
+  );
 
   const resetAllData = useCallback(() => {
     const fresh = createInitialNyayaState();
@@ -1364,6 +1839,22 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
           ...prev.notifications,
         ],
       }));
+
+      void fetch("/api/uploads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: attId,
+          ownerUserId: state.activeUserId,
+          caseId,
+          fileName: attachment.fileName,
+          category: attachment.category,
+          mimeType: attachment.mimeType,
+          sizeBytes: attachment.sizeBytes,
+          previewText: attachment.previewText,
+          dataUrl: attachment.dataUrl,
+        }),
+      }).catch(() => {});
 
       return attachment;
     },
@@ -2343,6 +2834,12 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
         ],
       }));
 
+      void fetch("/api/accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile, submission }),
+      }).catch(() => {});
+
       return { profile, submission };
     },
     []
@@ -2354,6 +2851,14 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
       decision: "approved" | "rejected",
       adminNote?: string
     ) => {
+      if (
+        !activeStaffGrant ||
+        (!activeStaffGrant.isMainAdmin &&
+          !activeStaffGrant.permissions.includes("aadhaar_bar_inspection"))
+      ) {
+        return;
+      }
+      const actorLabel = `${activeStaffGrant.employeeName} (${activeStaffGrant.designation})`;
       const timestamp = nowIso();
       setState((prev) => {
         const sub = prev.verificationSubmissions.find(
@@ -2440,29 +2945,45 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
           adminAuditLogs: [
             {
               id: uid("log"),
-              action: `Admin ${decision} ${
+              action: `${actorLabel} ${decision} ${
                 sub.role === "lawyer" ? "Advocate" : "Member"
               } verification for ${sub.enteredAadhaarName} (Aadhaar XXXX ${
                 sub.enteredAadhaarLast4
               }${sub.barCouncilId ? ` · Bar ${sub.barCouncilId}` : ""}). Note: ${noteText}`,
+              actorLabel,
               timestamp,
             },
             ...prev.adminAuditLogs,
           ],
         };
       });
+
+      void fetch("/api/accounts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ submissionId, decision, adminNote }),
+      }).catch(() => {});
     },
-    []
+    [activeStaffGrant]
   );
 
   const value: NyayaContextValue = {
     state,
     hydrated,
     supabaseReady: isSupabaseConfigured,
+    dockerDbReady,
     activeUser,
+    activeStaffGrant,
+    hasStaffPermission,
     unreadNotificationsCount,
     myNotifications,
     switchActiveUser,
+    loginAccount,
+    unlockStaffAccess,
+    lockStaffAccess,
+    createStaffAccessGrant,
+    updateStaffAccessGrant,
+    deleteForumPostByStaff,
     resetAllData,
     getProfile,
     canAccessCase,
