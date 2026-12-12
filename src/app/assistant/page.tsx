@@ -92,7 +92,7 @@ export default function AssistantPage() {
       setHistory((prev) => [item, ...prev]);
       setQuestion("");
     } catch {
-      setError("Network error while reaching NYAYA Intelligence.");
+      setError("Network error while reaching NYAI.");
     } finally {
       setLoading(false);
     }
@@ -105,7 +105,7 @@ export default function AssistantPage() {
 
   const handleCopy = (item: ConversationItem) => {
     const summary = [
-      `NYAYA Intelligence — ${item.detectedCategory}`,
+      `NYAI — ${item.detectedCategory}`,
       `Understanding: ${item.structured.understanding}`,
       `Options:\n- ${item.structured.options.join("\n- ")}`,
       `Suggested next steps:\n- ${item.structured.nextSteps.join("\n- ")}`,
@@ -122,10 +122,10 @@ export default function AssistantPage() {
         <div className="space-y-1.5">
           <div className="text-[12px] font-mono-meta text-[#7D5C1E] flex items-center gap-1.5">
             <Scale className="w-3.5 h-3.5" strokeWidth={1.5} />
-            NYAYA Intelligence · Grounded Legal Information
+            NYAI · Grounded Legal Information
           </div>
           <h1 className="font-editorial text-[32px] font-medium text-[#0F1E33]">
-            Ask NYAY
+            Ask NYAI
           </h1>
           <p className="text-[14px] text-[#435166] max-w-2xl">
             Describe a legal issue in English or Hindi. Responses are grounded

@@ -36,6 +36,9 @@ import type {
   UpdatePriority,
   UpdateType,
   UserProfile,
+  UserRole,
+  VerificationDocumentUpload,
+  VerificationSubmission,
 } from "@/types/nyaya";
 
 const STORAGE_KEY = "nyay_caselink_state_v1";
@@ -215,6 +218,25 @@ export interface NyayaContextValue {
     aadhaarLast4: string;
     city?: string;
   }) => void;
+  createAccountWithVerification: (input: {
+    role: UserRole;
+    aadhaarMatchedName: string;
+    aadhaarLast4: string;
+    city: string;
+    aadhaarDocument: VerificationDocumentUpload;
+    stateBarCouncil?: string;
+    barCouncilId?: string;
+    enrollmentDate?: string;
+    practiceAreas?: string[];
+    yearsExperience?: number;
+    bio?: string;
+    barCertificateDocument?: VerificationDocumentUpload;
+  }) => { profile: UserProfile; submission: VerificationSubmission };
+  reviewVerificationSubmission: (
+    submissionId: string,
+    decision: "approved" | "rejected",
+    adminNote?: string
+  ) => void;
 }
 
 const NyayaContext = createContext<NyayaContextValue | null>(null);
@@ -250,6 +272,8 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
                   typeof p.aadhaarVerified === "boolean"
                     ? p.aadhaarVerified
                     : fallback?.aadhaarVerified ?? true,
+                verificationStatus:
+                  p.verificationStatus ?? fallback?.verificationStatus ?? "approved",
               };
             });
             setState({
@@ -265,6 +289,12 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
               forumDms: Array.isArray(parsed.forumDms)
                 ? parsed.forumDms
                 : defaults.forumDms,
+              verificationSubmissions: Array.isArray(parsed.verificationSubmissions)
+                ? parsed.verificationSubmissions
+                : defaults.verificationSubmissions,
+              adminAuditLogs: Array.isArray(parsed.adminAuditLogs)
+                ? parsed.adminAuditLogs
+                : defaults.adminAuditLogs,
             });
           }
         }
@@ -2238,6 +2268,193 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const createAccountWithVerification = useCallback(
+    (input: {
+      role: UserRole;
+      aadhaarMatchedName: string;
+      aadhaarLast4: string;
+      city: string;
+      aadhaarDocument: VerificationDocumentUpload;
+      stateBarCouncil?: string;
+      barCouncilId?: string;
+      enrollmentDate?: string;
+      practiceAreas?: string[];
+      yearsExperience?: number;
+      bio?: string;
+      barCertificateDocument?: VerificationDocumentUpload;
+    }): { profile: UserProfile; submission: VerificationSubmission } => {
+      const cleanName = input.aadhaarMatchedName.replace(/^Adv\.\s*/i, "").trim();
+      const cleanLast4 = input.aadhaarLast4.replace(/\D/g, "").slice(-4);
+      const userId = uid(input.role === "lawyer" ? "lawyer" : "member");
+      const timestamp = nowIso();
+
+      const profile: UserProfile = {
+        id: userId,
+        fullName: input.role === "lawyer" ? `Adv. ${cleanName}` : cleanName,
+        aadhaarMatchedName: cleanName,
+        aadhaarLast4: cleanLast4,
+        aadhaarVerified: false,
+        verificationStatus: "pending",
+        role: input.role,
+        city: input.city.trim(),
+        stateBarCouncil: input.stateBarCouncil?.trim(),
+        barCouncilId: input.barCouncilId?.trim(),
+        enrollmentDate: input.enrollmentDate,
+        enrollmentYear: input.enrollmentDate
+          ? Number(input.enrollmentDate.slice(0, 4))
+          : undefined,
+        practiceAreas: input.practiceAreas,
+        yearsExperience: input.yearsExperience,
+        bio: input.bio?.trim(),
+        verified: false,
+      };
+
+      const submission: VerificationSubmission = {
+        id: uid("ver"),
+        userId,
+        role: input.role,
+        enteredAadhaarName: cleanName,
+        enteredAadhaarLast4: cleanLast4,
+        city: input.city.trim(),
+        stateBarCouncil: input.stateBarCouncil?.trim(),
+        barCouncilId: input.barCouncilId?.trim(),
+        enrollmentDate: input.enrollmentDate,
+        practiceAreas: input.practiceAreas,
+        aadhaarDocument: input.aadhaarDocument,
+        barCertificateDocument: input.barCertificateDocument,
+        status: "pending",
+        submittedAt: timestamp,
+      };
+
+      setState((prev) => ({
+        ...prev,
+        activeUserId: userId,
+        profiles: [...prev.profiles, profile],
+        verificationSubmissions: [submission, ...prev.verificationSubmissions],
+        adminAuditLogs: [
+          {
+            id: uid("log"),
+            action: `${
+              input.role === "lawyer" ? "Advocate" : "Member"
+            } account application submitted by ${cleanName} (Aadhaar XXXX ${cleanLast4}) — awaiting admin inspection.`,
+            timestamp,
+          },
+          ...prev.adminAuditLogs,
+        ],
+      }));
+
+      return { profile, submission };
+    },
+    []
+  );
+
+  const reviewVerificationSubmission = useCallback(
+    (
+      submissionId: string,
+      decision: "approved" | "rejected",
+      adminNote?: string
+    ) => {
+      const timestamp = nowIso();
+      setState((prev) => {
+        const sub = prev.verificationSubmissions.find(
+          (s) => s.id === submissionId
+        );
+        if (!sub) return prev;
+
+        const approved = decision === "approved";
+        const noteText =
+          adminNote?.trim() ||
+          (approved
+            ? "Entered details verified against uploaded Aadhaar card" +
+              (sub.role === "lawyer" ? " and Bar Council certificate." : ".")
+            : "Uploaded documents did not match entered details.");
+
+        const existingProfile = prev.profiles.find((p) => p.id === sub.userId);
+        const updatedProfiles = existingProfile
+          ? prev.profiles.map((p) =>
+              p.id === sub.userId
+                ? {
+                    ...p,
+                    verified: approved,
+                    aadhaarVerified: approved,
+                    verificationStatus: decision,
+                    verificationRejectionReason: approved ? undefined : noteText,
+                  }
+                : p
+            )
+          : approved
+          ? [
+              ...prev.profiles,
+              {
+                id: sub.userId,
+                fullName:
+                  sub.role === "lawyer"
+                    ? `Adv. ${sub.enteredAadhaarName}`
+                    : sub.enteredAadhaarName,
+                aadhaarMatchedName: sub.enteredAadhaarName,
+                aadhaarLast4: sub.enteredAadhaarLast4,
+                aadhaarVerified: true,
+                verificationStatus: "approved" as const,
+                role: sub.role,
+                city: sub.city,
+                stateBarCouncil: sub.stateBarCouncil,
+                barCouncilId: sub.barCouncilId,
+                enrollmentDate: sub.enrollmentDate,
+                enrollmentYear: sub.enrollmentDate
+                  ? Number(sub.enrollmentDate.slice(0, 4))
+                  : undefined,
+                practiceAreas: sub.practiceAreas,
+                verified: true,
+              },
+            ]
+          : prev.profiles;
+
+        return {
+          ...prev,
+          profiles: updatedProfiles,
+          verificationSubmissions: prev.verificationSubmissions.map((s) =>
+            s.id === submissionId
+              ? {
+                  ...s,
+                  status: decision,
+                  adminNote: noteText,
+                  reviewedAt: timestamp,
+                }
+              : s
+          ),
+          notifications: [
+            {
+              id: uid("notif"),
+              userId: sub.userId,
+              caseId: null,
+              notificationType: "verification_decision",
+              title: approved
+                ? "Account verified by NYAY Admin"
+                : "Account verification requires attention",
+              content: noteText,
+              readAt: null,
+              createdAt: timestamp,
+            },
+            ...prev.notifications,
+          ],
+          adminAuditLogs: [
+            {
+              id: uid("log"),
+              action: `Admin ${decision} ${
+                sub.role === "lawyer" ? "Advocate" : "Member"
+              } verification for ${sub.enteredAadhaarName} (Aadhaar XXXX ${
+                sub.enteredAadhaarLast4
+              }${sub.barCouncilId ? ` · Bar ${sub.barCouncilId}` : ""}). Note: ${noteText}`,
+              timestamp,
+            },
+            ...prev.adminAuditLogs,
+          ],
+        };
+      });
+    },
+    []
+  );
+
   const value: NyayaContextValue = {
     state,
     hydrated,
@@ -2283,6 +2500,8 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
     sendForumDirectMessage,
     markForumDmRead,
     updateAadhaarProfile,
+    createAccountWithVerification,
+    reviewVerificationSubmission,
   };
 
   return <NyayaContext.Provider value={value}>{children}</NyayaContext.Provider>;

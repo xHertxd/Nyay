@@ -5,13 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { useNyaya } from "@/lib/nyaya-context";
-import { DEMO_USERS } from "@/lib/demo-seed";
 import { formatDate } from "@/lib/format";
 import { DateVerificationBadges, StatusPill } from "@/components/ui/Badges";
 
 export default function HomePage() {
   const router = useRouter();
-  const { state, switchActiveUser } = useNyaya();
+  const { state, activeUser } = useNyaya();
   const [quickQuery, setQuickQuery] = useState("");
 
   const sampleCase =
@@ -55,28 +54,29 @@ export default function HomePage() {
             type="submit"
             className="h-11 px-5 rounded-lg bg-[#14243A] text-white text-[14px] font-medium inline-flex items-center justify-center gap-2 hover:bg-[#1E3352] transition-colors shrink-0 cursor-pointer"
           >
-            Ask NYAY
+            Ask NYAI
             <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
           </button>
         </form>
 
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[14px] pt-1">
-          <Link
-            href="/citizen"
-            onClick={() => switchActiveUser(DEMO_USERS.citizen)}
-            className="text-[#15191F] font-medium hover:text-[#9A742B] inline-flex items-center gap-1 transition-colors"
-          >
-            Citizen Hub
-            <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
-          </Link>
-          <Link
-            href="/lawyer/discover"
-            onClick={() => switchActiveUser(DEMO_USERS.lawyer)}
-            className="text-[#555961] hover:text-[#15191F] inline-flex items-center gap-1 transition-colors"
-          >
-            Advocate Discovery Deck
-            <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
-          </Link>
+          {activeUser.role === "lawyer" ? (
+            <Link
+              href="/lawyer/discover"
+              className="text-[#15191F] font-medium hover:text-[#9A742B] inline-flex items-center gap-1 transition-colors"
+            >
+              Advocate Discovery Deck
+              <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+            </Link>
+          ) : (
+            <Link
+              href="/citizen"
+              className="text-[#15191F] font-medium hover:text-[#9A742B] inline-flex items-center gap-1 transition-colors"
+            >
+              Post or manage legal requests
+              <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+            </Link>
+          )}
           <Link
             href="/forum"
             className="text-[#555961] hover:text-[#15191F] inline-flex items-center gap-1 transition-colors"
@@ -85,10 +85,11 @@ export default function HomePage() {
             <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
           </Link>
           <Link
-            href="/demo"
-            className="text-[#7C8088] hover:text-[#15191F] transition-colors"
+            href={activeUser.role === "lawyer" ? "/lawyer/cases" : "/cases"}
+            className="text-[#555961] hover:text-[#15191F] inline-flex items-center gap-1 transition-colors"
           >
-            10-step Demo
+            CaseLink
+            <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
           </Link>
         </div>
       </section>
@@ -174,10 +175,10 @@ export default function HomePage() {
         {[
           {
             num: "01",
-            title: "NYAYA Intelligence",
+            title: "NYAI",
             body: "Plain-language statutory clarity in English and Hindi, plus side-by-side document extraction.",
             href: "/assistant",
-            cta: "Open Assistant",
+            cta: "Ask NYAI",
           },
           {
             num: "02",

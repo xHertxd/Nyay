@@ -8,7 +8,6 @@ import type { CaseWorkspace } from "@/types/nyaya";
 import { ConnectionStatusBadge, StatusPill } from "@/components/ui/Badges";
 import {
   ClosedConnectionBanner,
-  DemoSimulatedBanner,
   OnboardingBanner,
 } from "@/components/ui/LegalSafeguardBanner";
 import { useNyaya } from "@/lib/nyaya-context";
@@ -100,8 +99,6 @@ export function CaseSubNav({
           );
         })}
       </nav>
-
-      <DemoSimulatedBanner isDemoSimulated={caseItem.isDemoSimulated} />
 
       <OnboardingBanner
         caseItem={caseItem}

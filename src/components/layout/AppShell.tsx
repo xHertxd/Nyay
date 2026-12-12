@@ -17,7 +17,6 @@ import {
   MessageSquare,
   MessageSquareText,
   PenTool,
-  Play,
   RotateCcw,
   ShieldCheck,
   UserCheck,
@@ -61,53 +60,49 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           items: [
             { href: "/lawyer", label: "Advocate hub", icon: Briefcase },
             { href: "/lawyer/discover", label: "Discovery deck", icon: Compass },
-            { href: "/lawyer/cases", label: "CaseLink", icon: FolderKanban },
-            { href: "/forum", label: "Legal forum", icon: MessageSquare },
+            { href: "/lawyer/cases", label: "Managed cases", icon: FolderKanban },
+            { href: "/forum", label: "Forum & DMs", icon: MessageSquare },
           ],
         },
         {
-          label: "Tools",
+          label: "Research",
           items: [
-            { href: "/assistant", label: "Ask NYAY", icon: MessageSquareText },
-            { href: "/analyze", label: "Analyze", icon: FileSearch },
+            { href: "/assistant", label: "NYAI Legal AI", icon: MessageSquareText },
+            { href: "/analyze", label: "Analyze briefs", icon: FileSearch },
             { href: "/navigator", label: "Justice navigator", icon: BookOpen },
           ],
         },
         {
-          label: "Platform",
+          label: "Governance",
           items: [
-            { href: "/demo", label: "10-step demo", icon: Play },
-            { href: "/auth", label: "Aadhaar & onboarding", icon: UserCheck },
+            { href: "/auth", label: "Aadhaar & Bar ID", icon: UserCheck },
             { href: "/admin", label: "Admin console", icon: ShieldCheck },
           ],
         },
       ]
     : [
         {
-          label: "Workspace",
+          label: "Member",
           items: [
             { href: "/dashboard", label: "Overview", icon: Home },
-            { href: "/citizen", label: "Citizen hub", icon: UserCheck },
+            { href: "/citizen", label: "Legal requests", icon: UserCheck },
             { href: "/cases", label: "CaseLink", icon: FolderKanban },
             { href: "/forum", label: "Legal forum", icon: MessageSquare },
-            { href: "/connect", label: "Connect", icon: Compass },
           ],
         },
         {
           label: "Tools",
           items: [
-            { href: "/assistant", label: "Ask NYAY", icon: MessageSquareText },
+            { href: "/assistant", label: "Ask NYAI", icon: MessageSquareText },
             { href: "/analyze", label: "Analyze", icon: FileSearch },
             { href: "/documents", label: "Document studio", icon: PenTool },
             { href: "/navigator", label: "Justice navigator", icon: BookOpen },
           ],
         },
         {
-          label: "Platform",
+          label: "Account",
           items: [
-            { href: "/demo", label: "10-step demo", icon: Play },
             { href: "/auth", label: "Aadhaar & onboarding", icon: UserCheck },
-            { href: "/admin", label: "Admin console", icon: ShieldCheck },
           ],
         },
       ];
@@ -117,12 +112,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         { href: "/lawyer", label: "Hub", icon: Briefcase },
         { href: "/lawyer/discover", label: "Discover", icon: Compass },
         { href: "/forum", label: "Forum", icon: MessageSquare },
-        { href: "/lawyer/cases", label: "CaseLink", icon: FolderKanban },
+        { href: "/lawyer/cases", label: "Cases", icon: FolderKanban },
       ]
     : [
         { href: "/dashboard", label: "Overview", icon: Home },
         { href: "/forum", label: "Forum", icon: MessageSquare },
-        { href: "/assistant", label: "Ask NYAY", icon: MessageSquareText },
+        { href: "/assistant", label: "NYAI", icon: MessageSquareText },
         { href: "/cases", label: "CaseLink", icon: FolderKanban },
       ];
 
@@ -141,9 +136,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const renderSidebarLinks = (onNavigate?: () => void) => (
     <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+      <div
+        className={`mx-1 px-2.5 py-2 rounded-lg border text-[12px] ${
+          isLawyer
+            ? "bg-[#1B2F4B] border-white/10 text-white/90"
+            : "bg-white border-[#E5E2DA] text-[#15191F]"
+        }`}
+      >
+        <div className="font-medium">
+          {isLawyer ? "Advocate Chambers" : "Member Workspace"}
+        </div>
+        <div
+          className={`text-[11px] font-mono-meta mt-0.5 ${
+            isLawyer ? "text-[#CBD5E1]" : "text-[#7C8088]"
+          }`}
+        >
+          {isLawyer
+            ? activeUser.barCouncilId || "Bar verified"
+            : `Aadhaar · ${activeUser.aadhaarLast4 || "4821"}`}
+        </div>
+      </div>
+
       {sidebarSections.map((section) => (
         <div key={section.label} className="space-y-1">
-          <div className="px-2.5 pb-1 text-[12px] text-[#7C8088]">
+          <div
+            className={`px-2.5 pb-1 text-[12px] ${
+              isLawyer ? "text-[#94A3B8]" : "text-[#7C8088]"
+            }`}
+          >
             {section.label}
           </div>
           {section.items.map((item) => {
@@ -155,14 +175,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href={item.href}
                 onClick={onNavigate}
                 className={`h-9 px-2.5 rounded-lg flex items-center gap-2.5 text-[14px] transition-colors ${
-                  active
+                  isLawyer
+                    ? active
+                      ? "bg-[#1F3554] text-white font-medium border border-white/12"
+                      : "text-[#CBD5E1] hover:text-white hover:bg-white/6"
+                    : active
                     ? "bg-white text-[#15191F] font-medium border border-[#E5E2DA]"
                     : "text-[#555961] hover:text-[#15191F] hover:bg-[#EFEDE7]/75"
                 }`}
               >
                 <Icon
                   className={`w-4 h-4 shrink-0 ${
-                    active ? "text-[#9A742B]" : "text-[#7C8088]"
+                    isLawyer
+                      ? active
+                        ? "text-[#D4B475]"
+                        : "text-[#94A3B8]"
+                      : active
+                      ? "text-[#9A742B]"
+                      : "text-[#7C8088]"
                   }`}
                   strokeWidth={1.5}
                 />
@@ -180,27 +210,61 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Desktop Left Sidebar */}
       <aside
         aria-label="Primary sidebar"
-        className="hidden lg:flex lg:flex-col lg:w-[244px] lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-r border-[#E5E2DA] bg-[#F3F1EB]/70"
+        className={`hidden lg:flex lg:flex-col lg:w-[244px] lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-r transition-colors ${
+          isLawyer
+            ? "border-[#1E3352] bg-[#14243A] text-white"
+            : "border-[#E5E2DA] bg-[#F3F1EB]/70 text-[#15191F]"
+        }`}
       >
-        <div className="h-14 px-5 border-b border-[#E5E2DA] flex items-center justify-between shrink-0">
+        <div
+          className={`h-14 px-5 border-b flex items-center justify-between shrink-0 ${
+            isLawyer ? "border-white/10" : "border-[#E5E2DA]"
+          }`}
+        >
           <Link
             href="/"
             className="flex items-baseline gap-1.5 focus-visible:rounded"
           >
-            <span className="text-[17px] font-semibold tracking-tight text-[#14243A]">
+            <span
+              className={`text-[17px] font-semibold tracking-tight ${
+                isLawyer ? "text-white" : "text-[#14243A]"
+              }`}
+            >
               NYAY.
             </span>
-            <span className="text-[12px] text-[#9A742B]">न्याय</span>
+            <span
+              className={`text-[12px] ${
+                isLawyer ? "text-[#D4B475]" : "text-[#9A742B]"
+              }`}
+            >
+              न्याय
+            </span>
           </Link>
-          <span className="text-[11px] font-mono-meta text-[#7C8088]">
-            CaseLink
+          <span
+            className={`text-[11px] font-mono-meta ${
+              isLawyer ? "text-[#94A3B8]" : "text-[#7C8088]"
+            }`}
+          >
+            {isLawyer ? "Advocate" : "Member"}
           </span>
         </div>
 
         {renderSidebarLinks()}
 
-        <div className="px-4 py-3 border-t border-[#E5E2DA] text-[11px] text-[#7C8088] leading-snug">
-          <div className="text-[#15191F] font-medium">Justice, within reach.</div>
+        <div
+          className={`px-4 py-3 border-t text-[11px] leading-snug ${
+            isLawyer
+              ? "border-white/10 text-[#94A3B8]"
+              : "border-[#E5E2DA] text-[#7C8088]"
+          }`}
+        >
+          <div
+            className={`font-medium ${
+              isLawyer ? "text-white" : "text-[#15191F]"
+            }`}
+          >
+            Justice, within reach.
+          </div>
           <div className="mt-0.5">Hemang Luthra & Atharv Garg</div>
         </div>
       </aside>
@@ -212,23 +276,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className="fixed inset-0 bg-[#15191F]/35 backdrop-blur-[1px]"
             onClick={() => setMobileSidebarOpen(false)}
           />
-          <aside className="relative z-10 w-[260px] max-w-[82vw] h-full bg-[#F7F6F2] border-r border-[#E5E2DA] flex flex-col">
-            <div className="h-14 px-4 border-b border-[#E5E2DA] flex items-center justify-between">
+          <aside
+            className={`relative z-10 w-[260px] max-w-[82vw] h-full border-r flex flex-col ${
+              isLawyer
+                ? "bg-[#14243A] border-[#1E3352] text-white"
+                : "bg-[#F7F6F2] border-[#E5E2DA] text-[#15191F]"
+            }`}
+          >
+            <div
+              className={`h-14 px-4 border-b flex items-center justify-between ${
+                isLawyer ? "border-white/10" : "border-[#E5E2DA]"
+              }`}
+            >
               <Link
                 href="/"
                 onClick={() => setMobileSidebarOpen(false)}
                 className="flex items-baseline gap-1.5"
               >
-                <span className="text-[17px] font-semibold text-[#14243A]">
+                <span
+                  className={`text-[17px] font-semibold ${
+                    isLawyer ? "text-white" : "text-[#14243A]"
+                  }`}
+                >
                   NYAY.
                 </span>
-                <span className="text-[12px] text-[#9A742B]">न्याय</span>
+                <span
+                  className={`text-[12px] ${
+                    isLawyer ? "text-[#D4B475]" : "text-[#9A742B]"
+                  }`}
+                >
+                  न्याय
+                </span>
               </Link>
               <button
                 type="button"
                 aria-label="Close navigation"
                 onClick={() => setMobileSidebarOpen(false)}
-                className="h-8 w-8 rounded-md hover:bg-[#EFEDE7] inline-flex items-center justify-center cursor-pointer"
+                className={`h-8 w-8 rounded-md inline-flex items-center justify-center cursor-pointer ${
+                  isLawyer ? "hover:bg-white/10" : "hover:bg-[#EFEDE7]"
+                }`}
               >
                 <X className="w-4 h-4" strokeWidth={1.5} />
               </button>
@@ -267,7 +353,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="hidden lg:inline text-[12px] text-[#7C8088] truncate">
                 {supabaseReady
                   ? "Connected to Supabase"
-                  : "Demo mode · Aadhaar-matched identity enabled"}
+                  : "NYAY · Aadhaar-matched workspace"}
               </span>
             </div>
 
@@ -384,12 +470,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 >
                   <span className="relative w-6 h-6 rounded-full bg-[#14243A] text-white text-[11px] font-medium inline-flex items-center justify-center shrink-0">
                     {initials}
-                    {activeUser.aadhaarVerified && (
-                      <span
-                        title="Aadhaar name matched"
-                        className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#2D6A4F] border-2 border-white"
-                      />
-                    )}
+                    <span
+                      title={
+                        activeUser.aadhaarVerified
+                          ? "Aadhaar name matched"
+                          : activeUser.verificationStatus === "rejected"
+                          ? "Verification rejected"
+                          : "Pending admin verification"
+                      }
+                      className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                        activeUser.aadhaarVerified
+                          ? "bg-[#2D6A4F]"
+                          : activeUser.verificationStatus === "rejected"
+                          ? "bg-[#9E2A2B]"
+                          : "bg-[#9A742B]"
+                      }`}
+                    />
                   </span>
                   <span className="hidden sm:flex flex-col items-start leading-none text-left">
                     <span className="text-[12px] font-medium text-[#15191F] max-w-[140px] truncate">
@@ -419,14 +515,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             Account ·{" "}
                             {activeUser.role === "lawyer"
                               ? "Advocate"
-                              : "Citizen"}
+                              : "Member"}
                           </span>
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#2D6A4F]">
+                          <span
+                            className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                              activeUser.aadhaarVerified
+                                ? "text-[#2D6A4F]"
+                                : activeUser.verificationStatus === "rejected"
+                                ? "text-[#9E2A2B]"
+                                : "text-[#8F530B]"
+                            }`}
+                          >
                             <ShieldCheck
                               className="w-3.5 h-3.5"
                               strokeWidth={1.5}
                             />
-                            Aadhaar matched
+                            {activeUser.aadhaarVerified
+                              ? "Aadhaar matched"
+                              : activeUser.verificationStatus === "rejected"
+                              ? "Rejected"
+                              : "Pending inspection"}
                           </span>
                         </div>
                         <div className="text-[14px] font-medium text-[#15191F]">
@@ -474,7 +582,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                                   </div>
                                   <div className="text-[11px] text-[#7C8088] truncate">
                                     {p.role === "citizen"
-                                      ? `Citizen · Aadhaar ${p.aadhaarLast4}`
+                                      ? `Member · Aadhaar ${p.aadhaarLast4}`
                                       : `Advocate · ${p.barCouncilId}`}
                                   </div>
                                 </div>
@@ -539,13 +647,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 Forum
               </Link>
               <Link href="/citizen" className="hover:text-[#15191F]">
-                Citizen Hub
+                Legal requests
               </Link>
               <Link href="/lawyer" className="hover:text-[#15191F]">
                 Advocate Hub
               </Link>
-              <Link href="/demo" className="hover:text-[#15191F]">
-                Demo
+              <Link href="/navigator" className="hover:text-[#15191F]">
+                Navigator
               </Link>
             </div>
           </div>

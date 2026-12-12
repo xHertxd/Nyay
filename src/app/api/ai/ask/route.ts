@@ -38,7 +38,7 @@ export async function POST(request: Request) {
       : [];
 
     const apiKey = process.env.GEMINI_API_KEY;
-    let sourceMode: "gemini_rag" | "verified_corpus_demo" = "verified_corpus_demo";
+    let sourceMode: "gemini_rag" | "verified_corpus" = "verified_corpus";
     let aiExplanation: string | null = null;
 
     if (apiKey && hasGroundedMatch) {
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
         const contextText = matchedSources
           .map((s) => `${s.title} (${s.citation}) [${s.url}]: ${s.excerpt}`)
           .join("\n\n");
-        const prompt = `You are NYAYA Intelligence, an Indian legal information assistant. Language: ${
+        const prompt = `You are NYAI, an Indian legal information assistant. Language: ${
           language === "hi" ? "Hindi" : "English"
         }. Provide plain-language general legal information ONLY from the verified excerpts below. Do not invent sections, URLs, or predict case outcomes. Question: ${question}\n\nVerified Sources:\n${contextText}`;
 
@@ -77,7 +77,7 @@ export async function POST(request: Request) {
 
     if (!hasGroundedMatch) {
       return NextResponse.json({
-        sourceMode: "verified_corpus_demo",
+        sourceMode: "verified_corpus",
         detectedCategory: body.category || "General Legal Query",
         insufficientEvidence: true,
         structured: {
@@ -109,7 +109,7 @@ export async function POST(request: Request) {
             },
           ],
           limitations:
-            "NYAYA Intelligence provides general legal information grounded only in verified public sources. It does not provide legal advice, diagnose outcomes, or fabricate statutory citations.",
+            "NYAI provides general legal information grounded only in verified public sources. It does not provide legal advice, diagnose outcomes, or fabricate statutory citations.",
         },
       });
     }

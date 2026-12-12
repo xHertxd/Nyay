@@ -1,15 +1,29 @@
 export type UserRole = "citizen" | "lawyer";
 
+export type VerificationStatus = "pending" | "approved" | "rejected";
+
+export interface VerificationDocumentUpload {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  previewText?: string;
+  dataUrl?: string;
+}
+
 export interface UserProfile {
   id: string;
   fullName: string;
   aadhaarMatchedName: string;
   aadhaarLast4: string;
   aadhaarVerified: boolean;
+  verificationStatus?: VerificationStatus;
+  verificationRejectionReason?: string;
   role: UserRole;
   city: string;
+  stateBarCouncil?: string;
   barCouncilId?: string;
   enrollmentYear?: number;
+  enrollmentDate?: string;
   practiceAreas?: string[];
   yearsExperience?: number;
   bio?: string;
@@ -288,6 +302,31 @@ export interface ForumDirectMessage {
   createdAt: string;
 }
 
+export interface VerificationSubmission {
+  id: string;
+  userId: string;
+  role: UserRole;
+  enteredAadhaarName: string;
+  enteredAadhaarLast4: string;
+  city: string;
+  stateBarCouncil?: string;
+  barCouncilId?: string;
+  enrollmentDate?: string;
+  practiceAreas?: string[];
+  aadhaarDocument: VerificationDocumentUpload;
+  barCertificateDocument?: VerificationDocumentUpload;
+  status: VerificationStatus;
+  adminNote?: string;
+  reviewedAt?: string;
+  submittedAt: string;
+}
+
+export interface AdminAuditEntry {
+  id: string;
+  action: string;
+  timestamp: string;
+}
+
 export interface NyayaState {
   activeUserId: string;
   profiles: UserProfile[];
@@ -306,6 +345,8 @@ export interface NyayaState {
   forumPosts: ForumPost[];
   forumComments: ForumComment[];
   forumDms: ForumDirectMessage[];
+  verificationSubmissions: VerificationSubmission[];
+  adminAuditLogs: AdminAuditEntry[];
   demoStepIndex: number;
   demoCaseId: string | null;
 }

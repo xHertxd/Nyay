@@ -115,7 +115,7 @@ export default function CitizenHubPage() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E5E2DA] pb-6">
         <div className="space-y-1">
           <h1 className="font-editorial text-[34px] font-normal text-[#15191F]">
-            Citizen Hub
+            Legal requests
           </h1>
           <p className="text-[14px] text-[#555961]">
             Anonymised legal requests, advocate decisions, and CaseLink

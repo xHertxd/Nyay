@@ -45,7 +45,7 @@ export default function LawyerProfilePage({
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-[#0F1E33]/8 pb-5">
           <div className="space-y-1.5">
             <div className="font-mono-meta text-[12px] text-[#7D5C1E]">
-              Fictional Demo Profile · Bar Council Record
+              Bar Council Record
             </div>
             <h1 className="font-editorial text-[32px] font-medium text-[#0F1E33]">
               {profile.fullName}
@@ -66,7 +66,7 @@ export default function LawyerProfilePage({
 
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#ECF5F0] text-[#1E6B47] text-[12px] font-medium shrink-0">
             <ShieldCheck className="w-4 h-4" strokeWidth={1.5} />
-            {profile.verified ? "Verified in demo" : "Pending review"}
+            {profile.verified ? "Verified counsel" : "Pending review"}
           </span>
         </div>
 

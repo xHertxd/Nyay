@@ -96,7 +96,7 @@ export default function AnalyzeDocumentPage() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#0F1E33]/10 pb-6">
         <div className="space-y-1.5">
           <div className="text-[12px] font-mono-meta text-[#7D5C1E]">
-            NYAYA Intelligence · Document Intelligence
+            NYAI · Document Analysis
           </div>
           <h1 className="font-editorial text-[32px] font-medium text-[#0F1E33]">
             Analyse legal documents

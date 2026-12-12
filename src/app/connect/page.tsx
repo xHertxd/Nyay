@@ -90,15 +90,15 @@ export default function NyayaConnectPage() {
         <span className="font-medium text-[#0F1E33]">
           Indian professional-conduct safeguards (BCI Rule 36):{" "}
         </span>
-        Profiles below are fictional demonstration advocates. NYAYA does not
-        rank advocates by payment, display promotional success percentages, or
-        treat a discovery swipe as an established advocate–client relationship.
+        NYAYA does not rank advocates by payment, display promotional success
+        percentages, or treat a discovery swipe as an established
+        advocate–client relationship.
       </div>
 
-      {/* Directory of Demo Advocates */}
+      {/* Directory of Verified Advocates */}
       <section className="space-y-4">
         <h2 className="font-editorial text-[24px] font-medium text-[#0F1E33]">
-          Verified advocate profiles (demo roster)
+          Verified advocate profiles
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {lawyers.map((l) => (
