@@ -95,7 +95,8 @@ export function isValidPhone(phone: string): boolean {
 export async function dispatchEmailOtp(input: {
   to: string;
   otp: string;
-}): Promise<{ ok: boolean; error?: string }> {
+  idempotencyKey?: string;
+}): Promise<{ ok: boolean; emailId?: string; error?: string }> {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.OTP_FROM_EMAIL;
   if (!apiKey || !from) {
@@ -105,32 +106,59 @@ export async function dispatchEmailOtp(input: {
     };
   }
 
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
+  const maxAttempts = 3;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      const headers: Record<string, string> = {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from,
-        to: [input.to],
-        subject: "NYAY Verification Code",
-        text: `Your NYAY verification code is ${input.otp}. It expires in 10 minutes. Do not share this code with anyone.`,
-      }),
-    });
+      };
+      if (input.idempotencyKey) {
+        headers["Idempotency-Key"] = input.idempotencyKey;
+      }
 
-    if (!res.ok) {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          from,
+          to: [input.to],
+          subject: "NYAY Verification Code",
+          text: `Your NYAY verification code is ${input.otp}. It expires in 10 minutes. Do not share this code with anyone.`,
+        }),
+      });
+
+      if (res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { id?: string };
+        return { ok: true, emailId: data.id };
+      }
+
+      const retryable = res.status === 429 || res.status >= 500;
+      if (retryable && attempt < maxAttempts - 1) {
+        const retryAfterSec = Number(res.headers.get("retry-after") ?? "0");
+        const delayMs =
+          Number.isFinite(retryAfterSec) && retryAfterSec > 0
+            ? Math.min(retryAfterSec * 1000, 3000)
+            : 400 * Math.pow(2, attempt);
+        await new Promise((r) => setTimeout(r, delayMs));
+        continue;
+      }
+
       const msg = await res.text().catch(() => "Email dispatch rejected");
       return { ok: false, error: `Email OTP delivery failed: ${msg}` };
+    } catch (err) {
+      if (attempt < maxAttempts - 1) {
+        await new Promise((r) => setTimeout(r, 400 * Math.pow(2, attempt)));
+        continue;
+      }
+      return {
+        ok: false,
+        error: `Email OTP provider unreachable: ${err instanceof Error ? err.message : "unknown error"}`,
+      };
     }
-    return { ok: true };
-  } catch (err) {
-    return {
-      ok: false,
-      error: `Email OTP provider unreachable: ${err instanceof Error ? err.message : "unknown error"}`,
-    };
   }
+
+  return { ok: false, error: "Email OTP delivery failed after retries." };
 }
 
 export async function dispatchPhoneOtp(input: {

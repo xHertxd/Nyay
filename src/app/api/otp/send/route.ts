@@ -173,7 +173,7 @@ export async function POST(request: Request) {
 
     const dispatch =
       channel === "email"
-        ? await dispatchEmailOtp({ to: normalized, otp })
+        ? await dispatchEmailOtp({ to: normalized, otp, idempotencyKey: otpId })
         : await dispatchPhoneOtp({ to: normalized, otp });
 
     if (!dispatch.ok) {

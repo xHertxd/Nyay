@@ -11,11 +11,21 @@ export async function getDbPool(): Promise<Pool | null> {
   try {
     if (!cachedPool) {
       const { Pool: PgPool } = await import("pg");
+      const isLocalHost =
+        connectionString.includes("localhost") ||
+        connectionString.includes("127.0.0.1") ||
+        connectionString.includes("@db:");
+      const normalizedUrl = isLocalHost
+        ? connectionString
+        : connectionString.replace(/[?&]sslmode=[^&]+/i, (m) =>
+            m.startsWith("?") ? "?" : ""
+          ).replace(/\?$/, "");
       cachedPool = new PgPool({
-        connectionString,
-        max: 10,
+        connectionString: normalizedUrl,
+        ssl: isLocalHost ? undefined : { rejectUnauthorized: false },
+        max: 5,
         idleTimeoutMillis: 30000,
-        connectionTimeoutMillis: 2500,
+        connectionTimeoutMillis: 8000,
       });
     }
     return cachedPool;
