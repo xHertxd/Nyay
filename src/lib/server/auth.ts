@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import type { Pool } from "pg";
 import { getDbPool } from "@/lib/db";
 import { ensureDatabaseSchema } from "@/lib/server/schema";
+import { getRuntimeEnv } from "@/lib/server/env";
 
 const SESSION_COOKIE_NAME = "nyay_session";
 
@@ -121,6 +122,7 @@ export function verifySessionToken(token: string | undefined): SessionPayload | 
 export async function setSessionCookie(
   payload: Omit<SessionPayload, "exp">
 ): Promise<void> {
+  await getRuntimeEnv("SESSION_SECRET");
   const token = createSessionToken(payload);
   const store = await cookies();
   store.set(SESSION_COOKIE_NAME, token, {
@@ -138,6 +140,7 @@ export async function clearSessionCookie(): Promise<void> {
 }
 
 export async function getActiveSessionFromCookies(): Promise<SessionPayload | null> {
+  await getRuntimeEnv("SESSION_SECRET");
   const store = await cookies();
   const token = store.get(SESSION_COOKIE_NAME)?.value;
   return verifySessionToken(token);

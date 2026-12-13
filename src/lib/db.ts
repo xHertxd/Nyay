@@ -1,25 +1,45 @@
 import type { Pool } from "pg";
+import { getRuntimeEnv } from "@/lib/server/env";
 
 let cachedPool: Pool | null = null;
 
+function isCloudflareWorkerRuntime(): boolean {
+  return (
+    typeof (globalThis as { WebSocketPair?: unknown }).WebSocketPair !==
+      "undefined" || Boolean(process.env.CF_WORKER_NAME)
+  );
+}
+
 export async function getDbPool(): Promise<Pool | null> {
-  const connectionString = process.env.DATABASE_URL;
+  const connectionString = await getRuntimeEnv("DATABASE_URL");
   if (!connectionString) {
     return null;
   }
 
   try {
+    const { Pool: PgPool } = await import("pg");
+    const isLocalHost =
+      connectionString.includes("localhost") ||
+      connectionString.includes("127.0.0.1") ||
+      connectionString.includes("@db:");
+    const normalizedUrl = isLocalHost
+      ? connectionString
+      : connectionString
+          .replace(/[?&]sslmode=[^&]+/i, (m) => (m.startsWith("?") ? "?" : ""))
+          .replace(/\?$/, "");
+
+    // On Cloudflare Workers (workerd), TCP sockets cannot be shared globally across requests.
+    if (isCloudflareWorkerRuntime()) {
+      return new PgPool({
+        connectionString: normalizedUrl,
+        ssl: isLocalHost ? undefined : { rejectUnauthorized: false },
+        max: 1,
+        idleTimeoutMillis: 1000,
+        connectionTimeoutMillis: 8000,
+      });
+    }
+
     if (!cachedPool) {
-      const { Pool: PgPool } = await import("pg");
-      const isLocalHost =
-        connectionString.includes("localhost") ||
-        connectionString.includes("127.0.0.1") ||
-        connectionString.includes("@db:");
-      const normalizedUrl = isLocalHost
-        ? connectionString
-        : connectionString.replace(/[?&]sslmode=[^&]+/i, (m) =>
-            m.startsWith("?") ? "?" : ""
-          ).replace(/\?$/, "");
       cachedPool = new PgPool({
         connectionString: normalizedUrl,
         ssl: isLocalHost ? undefined : { rejectUnauthorized: false },
@@ -40,7 +60,7 @@ export async function persistUploadFileToVolume(input: {
   dataUrl?: string;
   previewText?: string;
 }): Promise<string | null> {
-  const uploadDir = process.env.UPLOAD_DIR;
+  const uploadDir = await getRuntimeEnv("UPLOAD_DIR");
   if (!uploadDir) return null;
 
   try {

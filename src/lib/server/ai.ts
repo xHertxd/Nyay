@@ -4,6 +4,7 @@ import {
   type CaseLegalType,
   type LawyerPracticeCategory,
 } from "@/lib/legal-classifications";
+import { getRuntimeEnv } from "@/lib/server/env";
 
 export interface ClassificationResult {
   classification: LawyerPracticeCategory; // "civil" | "criminal" | "both"
@@ -170,9 +171,9 @@ const KNOWN_CITIES = [
 ];
 
 async function callGeminiJson<T>(prompt: string): Promise<T | null> {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = await getRuntimeEnv("GEMINI_API_KEY");
   if (!apiKey) return null;
-  const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+  const model = (await getRuntimeEnv("GEMINI_MODEL")) || "gemini-3.8-flash";
 
   try {
     const res = await fetch(

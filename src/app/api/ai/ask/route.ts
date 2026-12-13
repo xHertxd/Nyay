@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { VERIFIED_LEGAL_CORPUS } from "@/lib/legal-corpus";
 import { classifyLegalProblem } from "@/lib/server/ai";
+import { getRuntimeEnv } from "@/lib/server/env";
 
 export async function POST(request: Request) {
   try {
@@ -39,7 +40,7 @@ export async function POST(request: Request) {
       : [];
     const classificationInfo = await classifyLegalProblem(question);
 
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = await getRuntimeEnv("GEMINI_API_KEY");
     let sourceMode: "gemini_rag" | "verified_corpus" = "verified_corpus";
     let aiExplanation: string | null = null;
 
@@ -52,7 +53,7 @@ export async function POST(request: Request) {
           language === "hi" ? "Hindi" : "English"
         }. Provide plain-language general legal information ONLY from the verified excerpts below. Do not invent sections, URLs, or predict case outcomes. Question: ${question}\n\nVerified Sources:\n${contextText}`;
 
-        const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+        const model = (await getRuntimeEnv("GEMINI_MODEL")) || "gemini-3.8-flash";
         const res = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
             apiKey
