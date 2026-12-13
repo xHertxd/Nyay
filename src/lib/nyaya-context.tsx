@@ -91,7 +91,6 @@ export interface NyayaContextValue {
 
   // Account & staff RBAC actions
   switchActiveUser: (userId: string) => void;
-  switchRandomLawyerFromCitizen: () => UserProfile | null;
   signOut: () => void;
   loginAccount: (input: {
     identifier: string;
@@ -796,46 +795,6 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
       activeStaffGrantId: null,
     }));
   }, []);
-
-  const switchRandomLawyerFromCitizen = useCallback((): UserProfile | null => {
-    const lawyers = state.profiles.filter((p) => p.role === "lawyer");
-    if (lawyers.length === 0) return null;
-
-    // Prefer an advocate connected to an active case or request of the current citizen, else pick randomly
-    const matchedIds = Array.from(
-      new Set([
-        ...state.cases
-          .filter((c) => c.citizenId === state.activeUserId)
-          .map((c) => c.lawyerId),
-        ...state.interests
-          .filter((i) =>
-            state.requests.some(
-              (r) => r.id === i.requestId && r.citizenId === state.activeUserId
-            )
-          )
-          .map((i) => i.lawyerId),
-      ])
-    );
-
-    const pool =
-      matchedIds.length > 0
-        ? lawyers.filter((l) => matchedIds.includes(l.id))
-        : lawyers;
-    const chosen =
-      pool[Math.floor(Math.random() * pool.length)] ?? lawyers[0];
-
-    setState((prev) => ({
-      ...prev,
-      activeSessionKind: "user",
-      activeUserId: chosen.id,
-      signedInUserIds: prev.signedInUserIds.includes(chosen.id)
-        ? prev.signedInUserIds
-        : [...prev.signedInUserIds, chosen.id],
-      activeStaffGrantId: null,
-    }));
-
-    return chosen;
-  }, [state.profiles, state.cases, state.interests, state.requests, state.activeUserId]);
 
   const signOut = useCallback(() => {
     setState((prev) => ({
@@ -2928,7 +2887,6 @@ export function NyayaProvider({ children }: { children: React.ReactNode }) {
     unreadNotificationsCount,
     myNotifications,
     switchActiveUser,
-    switchRandomLawyerFromCitizen,
     signOut,
     loginAccount,
     createStaffAccessGrant,

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
-  Briefcase,
   Check,
   KeyRound,
   MessageSquare,
@@ -52,7 +51,6 @@ export default function CitizenHubPage() {
   const {
     state,
     activeUser,
-    switchRandomLawyerFromCitizen,
     getProfile,
     refreshServerState,
   } = useNyaya();
@@ -438,23 +436,6 @@ export default function CitizenHubPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {activeUser.role === "citizen" &&
-            state.profiles.some((p) => p.role === "lawyer") && (
-              <button
-                type="button"
-                onClick={() => {
-                  const switched = switchRandomLawyerFromCitizen();
-                  if (switched) router.push("/lawyer");
-                }}
-                className="nyaya-interactive h-9 px-3.5 rounded-md border border-[#E5E2DA] bg-white hover:bg-[#EFEDE7] text-[13px] font-medium text-[#15191F] inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Briefcase
-                  className="w-3.5 h-3.5 text-[#9A742B]"
-                  strokeWidth={1.5}
-                />
-                Switch to my lawyer
-              </button>
-            )}
           <button
             type="button"
             onClick={loadData}
