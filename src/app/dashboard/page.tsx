@@ -40,9 +40,9 @@ export default function CitizenOverviewDashboardPage() {
           <span>ID: {activeUser.uniqueCode || "Pending"}</span>
           <span>·</span>
           <span>
-            {activeUser.emailVerified && activeUser.phoneVerified
-              ? "Email & Mobile Verified"
-              : "Verification Incomplete"}
+            {activeUser.aadhaarVerified
+              ? "Identity Verified"
+              : "Document Review Pending"}
           </span>
         </div>
         <h1 className="font-editorial text-[36px] leading-tight font-normal text-[#15191F]">

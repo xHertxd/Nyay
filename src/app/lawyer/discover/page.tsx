@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  AlertTriangle,
   ArrowRight,
   Check,
   MessageSquare,
@@ -18,7 +17,7 @@ import { formatFeeRange } from "@/lib/legal-classifications";
 import type { CaseOffer, CaseOfferMessage } from "@/types/nyaya";
 
 export default function LawyerDiscoverPage() {
-  const { activeUser, emailAndPhoneVerified } = useNyaya();
+  const { activeUser } = useNyaya();
 
   const [offers, setOffers] = useState<CaseOffer[]>([]);
   const [filterType, setFilterType] = useState<"all" | "civil" | "criminal">(
@@ -269,24 +268,6 @@ export default function LawyerDiscoverPage() {
           locked until CaseLink verification
         </span>
       </div>
-
-      {!emailAndPhoneVerified && activeUser.id && (
-        <div className="border border-[#E5C98B] bg-[#FAF6EC] rounded-lg px-4 py-3 flex items-center justify-between gap-3 text-[13px]">
-          <div className="flex items-center gap-2 text-[#15191F]">
-            <AlertTriangle className="w-4 h-4 text-[#9A742B] shrink-0" />
-            <span>
-              Verify your email & mobile OTP to respond to Case Offers and chat
-              with citizens.
-            </span>
-          </div>
-          <Link
-            href="/auth"
-            className="font-medium text-[#14243A] underline underline-offset-4 shrink-0"
-          >
-            Complete verification
-          </Link>
-        </div>
-      )}
 
       {!dbConnected && (
         <div className="border border-[#E5E2DA] bg-white rounded-lg px-4 py-3 text-[13px] text-[#555961]">

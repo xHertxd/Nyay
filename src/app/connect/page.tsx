@@ -200,9 +200,7 @@ export default function LawyerDiscoveryDirectoryPage() {
     if (serverLawyers !== null) return serverLawyers;
 
     // Fallback over genuinely registered context profiles if DB not connected yet
-    const base = state.profiles.filter(
-      (p) => p.role === "lawyer" && p.emailVerified && p.phoneVerified
-    );
+    const base = state.profiles.filter((p) => p.role === "lawyer");
 
     return base
       .filter((l) => {
@@ -490,8 +488,7 @@ export default function LawyerDiscoveryDirectoryPage() {
           </h2>
           <p className="text-[14px] text-[#555961] max-w-md mx-auto">
             NYAY does not display synthetic or placeholder advocate profiles.
-            Only genuine advocates who have completed Email OTP, Mobile OTP,
-            and profile setup appear in this directory.
+            Only genuine registered advocates appear in this directory.
           </p>
           <div className="pt-2">
             <Link

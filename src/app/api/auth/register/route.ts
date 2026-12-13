@@ -6,27 +6,21 @@ import {
   checkRateLimit,
   getClientIpHash,
   hashPassword,
-  setSessionCookie,
-} from "@/lib/server/auth";
-import {
-  getOtpProviderStatus,
   isValidEmail,
   isValidPhone,
   normalizeEmail,
   normalizePhone,
-} from "@/lib/server/otp";
+  setSessionCookie,
+} from "@/lib/server/auth";
 import type { VerificationDocumentUpload } from "@/types/nyaya";
 
 export async function POST(request: Request) {
   const pool = await getDbPool();
   if (!pool) {
-    const config = getOtpProviderStatus();
     return NextResponse.json(
       {
         ok: false,
-        error:
-          "Registration requires a live PostgreSQL database (`DATABASE_URL`) and verified Email/Phone OTP records.",
-        missingConfig: config.missing,
+        error: "Registration requires a live PostgreSQL database (`DATABASE_URL`).",
       },
       { status: 503 }
     );
@@ -169,35 +163,6 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { ok: false, error: `Rate limit exceeded. Try again in ${rl.retryAfterSeconds}s.` },
         { status: 429 }
-      );
-    }
-
-    // Enforce verified Email OTP AND Phone OTP before completing registration
-    const emailOtpRes = await pool.query(
-      `select id from otp_verifications
-       where channel = 'email' and target = $1 and verified_at is not null
-         and verified_at > now() - interval '60 minutes'
-       order by verified_at desc limit 1`,
-      [email]
-    );
-    const phoneOtpRes = await pool.query(
-      `select id from otp_verifications
-       where channel = 'phone' and target = $1 and verified_at is not null
-         and verified_at > now() - interval '60 minutes'
-       order by verified_at desc limit 1`,
-      [phone]
-    );
-
-    if (emailOtpRes.rowCount === 0 || phoneOtpRes.rowCount === 0) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error:
-            "Registration cannot complete until BOTH Email OTP and Mobile OTP have been verified.",
-          emailVerified: (emailOtpRes.rowCount ?? 0) > 0,
-          phoneVerified: (phoneOtpRes.rowCount ?? 0) > 0,
-        },
-        { status: 403 }
       );
     }
 
@@ -352,7 +317,7 @@ export async function POST(request: Request) {
         `insert into admin_audit_logs (id, action) values ($1, $2)`,
         [
           `log-${crypto.randomUUID().slice(0, 8)}`,
-          `Registered ${role === "lawyer" ? "Advocate" : "Citizen"} ${uniqueCode} (${cleanName}) with verified email & phone OTPs — awaiting document review.`,
+          `Registered ${role === "lawyer" ? "Advocate" : "Citizen"} ${uniqueCode} (${cleanName}) — awaiting Aadhaar/Bar document review.`,
         ]
       );
 

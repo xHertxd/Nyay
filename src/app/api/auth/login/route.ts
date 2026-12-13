@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { getDbPool } from "@/lib/db";
 import { ensureDatabaseSchema } from "@/lib/server/schema";
-import { normalizePhone } from "@/lib/server/otp";
 import {
   checkRateLimit,
   getClientIpHash,
+  normalizePhone,
   setSessionCookie,
   verifyPassword,
 } from "@/lib/server/auth";

@@ -14,9 +14,9 @@ export async function GET(
       { status: 503 }
     );
   }
-  if (!user || !user.emailVerified || !user.phoneVerified) {
+  if (!user) {
     return NextResponse.json(
-      { ok: false, error: "Verified email and mobile session required." },
+      { ok: false, error: "Authentication required." },
       { status: 401 }
     );
   }
@@ -87,9 +87,9 @@ export async function POST(
       { status: 503 }
     );
   }
-  if (!user || !user.emailVerified || !user.phoneVerified) {
+  if (!user) {
     return NextResponse.json(
-      { ok: false, error: "Verified email and mobile session required." },
+      { ok: false, error: "Authentication required." },
       { status: 401 }
     );
   }

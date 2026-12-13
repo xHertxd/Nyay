@@ -1,10 +1,9 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  AlertTriangle,
   CheckCircle2,
   Clock,
   FileText,
@@ -27,13 +26,6 @@ import {
 import type { VerificationDocumentUpload } from "@/types/nyaya";
 
 type AuthMode = "login" | "create" | "manage";
-
-interface OtpConfigState {
-  databaseConfigured: boolean;
-  emailConfigured: boolean;
-  smsConfigured: boolean;
-  missing: string[];
-}
 
 async function readUploadFile(file: File): Promise<VerificationDocumentUpload> {
   let previewText = `Uploaded document: ${file.name}\nType: ${file.type || "Document"}\nSize: ${Math.round(file.size / 1024)} KB`;
@@ -67,7 +59,6 @@ function AuthOnboardingInner() {
     state,
     isAuthenticated,
     isAdminSession,
-    emailAndPhoneVerified,
     activeUser,
     loginAccount,
     refreshServerState,
@@ -84,21 +75,6 @@ function AuthOnboardingInner() {
     router.replace(`/auth?mode=${nextMode}`, { scroll: false });
   };
 
-  // OTP provider live status
-  const [otpConfig, setOtpConfig] = useState<OtpConfigState | null>(null);
-  useEffect(() => {
-    let active = true;
-    fetch("/api/otp/status")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (active && d) setOtpConfig(d);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
   // Shared notices
   const [error, setError] = useState<string | null>(null);
   const [submittedNotice, setSubmittedNotice] = useState<string | null>(null);
@@ -108,22 +84,12 @@ function AuthOnboardingInner() {
   const [identifier, setIdentifier] = useState("");
   const [secret, setSecret] = useState("");
 
-  // Compulsory Email & Phone OTP state (Create Account)
+  // Contact details (Create Account)
   const [roleTab, setRoleTab] = useState<"citizen" | "lawyer">("citizen");
   const [aadhaarName, setAadhaarName] = useState("");
   const [aadhaarLast4, setAadhaarLast4] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [emailOtp, setEmailOtp] = useState("");
-  const [phoneOtp, setPhoneOtp] = useState("");
-  const [emailVerifiedTarget, setEmailVerifiedTarget] = useState<string | null>(
-    null
-  );
-  const [phoneVerifiedTarget, setPhoneVerifiedTarget] = useState<string | null>(
-    null
-  );
-  const [emailCooldown, setEmailCooldown] = useState(0);
-  const [phoneCooldown, setPhoneCooldown] = useState(0);
 
   const [createPassword, setCreatePassword] = useState("");
   const [city, setCity] = useState("");
@@ -150,28 +116,7 @@ function AuthOnboardingInner() {
     useState<VerificationDocumentUpload | null>(null);
   const [aadhaarConsent, setAadhaarConsent] = useState(false);
 
-  // Cooldown timers
-  useEffect(() => {
-    if (emailCooldown <= 0) return;
-    const t = window.setTimeout(() => setEmailCooldown((c) => c - 1), 1000);
-    return () => window.clearTimeout(t);
-  }, [emailCooldown]);
-
-  useEffect(() => {
-    if (phoneCooldown <= 0) return;
-    const t = window.setTimeout(() => setPhoneCooldown((c) => c - 1), 1000);
-    return () => window.clearTimeout(t);
-  }, [phoneCooldown]);
-
   // Account Management / Advocate Profile Edit State
-  const [manageEmailInput, setManageEmailInput] = useState(
-    activeUser.email ?? ""
-  );
-  const [managePhoneInput, setManagePhoneInput] = useState(
-    activeUser.phone ?? ""
-  );
-  const [manageEmailOtp, setManageEmailOtp] = useState("");
-  const [managePhoneOtp, setManagePhoneOtp] = useState("");
 
   const [editCategory, setEditCategory] = useState<LawyerPracticeCategory>(
     activeUser.lawyerCategory ?? "civil"
@@ -222,95 +167,6 @@ function AuthOnboardingInner() {
     setList((prev) =>
       prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]
     );
-  };
-
-  const handleSendOtp = async (
-    channel: "email" | "phone",
-    targetValue: string,
-    purpose: "registration" | "migration"
-  ) => {
-    setError(null);
-    setSubmittedNotice(null);
-    if (!targetValue.trim()) {
-      setError(
-        channel === "email"
-          ? "Enter a valid email address first."
-          : "Enter a valid mobile phone number first."
-      );
-      return;
-    }
-
-    setBusy(true);
-    try {
-      const res = await fetch("/api/otp/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ channel, target: targetValue, purpose }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        const cfgNote = Array.isArray(data.missingConfig)
-          ? ` Missing configuration: ${data.missingConfig.join(", ")}.`
-          : "";
-        setError((data.error || "Unable to send OTP.") + cfgNote);
-        if (typeof data.cooldownSeconds === "number") {
-          if (channel === "email") setEmailCooldown(data.cooldownSeconds);
-          else setPhoneCooldown(data.cooldownSeconds);
-        }
-        return;
-      }
-
-      if (channel === "email") setEmailCooldown(data.cooldownSeconds ?? 60);
-      else setPhoneCooldown(data.cooldownSeconds ?? 60);
-      setSubmittedNotice(
-        `OTP sent to ${data.target}. Valid for 10 minutes.`
-      );
-    } catch {
-      setError("Network error while dispatching OTP.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleVerifyOtp = async (
-    channel: "email" | "phone",
-    targetValue: string,
-    codeValue: string,
-    isMigration = false
-  ) => {
-    setError(null);
-    setSubmittedNotice(null);
-    setBusy(true);
-    try {
-      const res = await fetch("/api/otp/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          channel,
-          target: targetValue,
-          otp: codeValue.trim(),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setError(data.error ?? "OTP verification failed.");
-        return;
-      }
-
-      if (channel === "email") setEmailVerifiedTarget(data.target);
-      else setPhoneVerifiedTarget(data.target);
-
-      setSubmittedNotice(
-        `${channel === "email" ? "Email" : "Mobile number"} verified successfully.`
-      );
-      if (isMigration) {
-        await refreshServerState();
-      }
-    } catch {
-      setError("Network error while verifying OTP.");
-    } finally {
-      setBusy(false);
-    }
   };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
@@ -373,12 +229,6 @@ function AuthOnboardingInner() {
       setError("Both email address and mobile phone number are compulsory.");
       return;
     }
-    if (!emailVerifiedTarget || !phoneVerifiedTarget) {
-      setError(
-        "Complete BOTH Email OTP verification and Mobile OTP verification before registering."
-      );
-      return;
-    }
     if (createPassword.trim().length < 6) {
       setError("Password must be at least 6 characters.");
       return;
@@ -427,8 +277,8 @@ function AuthOnboardingInner() {
           role: roleTab,
           aadhaarMatchedName: aadhaarName,
           aadhaarLast4: digits,
-          email: emailVerifiedTarget,
-          phone: phoneVerifiedTarget,
+          email: email.trim(),
+          phone: phone.trim(),
           password: createPassword,
           city,
           jurisdiction: jurisdiction || city,
@@ -468,7 +318,7 @@ function AuthOnboardingInner() {
 
       await refreshServerState();
       setSubmittedNotice(
-        `Registered ${data.user.fullName} with permanent ID ${data.user.uniqueCode}. Email and mobile verified; document review pending.`
+        `Registered ${data.user.fullName} with permanent ID ${data.user.uniqueCode}. Document review pending.`
       );
       router.push(roleTab === "lawyer" ? "/lawyer" : "/dashboard");
     } catch {
@@ -544,8 +394,8 @@ function AuthOnboardingInner() {
             {mode === "login"
               ? "Sign in with your email, Client ID / Advocate ID, Aadhaar name, or assigned credential."
               : mode === "create"
-              ? "Compulsory Email OTP + Mobile OTP verification, Aadhaar copy, and automatic Client (CA) / Advocate (AD) numeric ID assignment."
-              : "Review your permanent Client / Advocate ID, OTP verification status, and professional details."}
+              ? "Aadhaar document copy, contact details, and automatic Client (CA) / Advocate (AD) numeric ID assignment."
+              : "Review your permanent Client / Advocate ID, identity review status, and professional details."}
           </p>
         </div>
 
@@ -583,26 +433,6 @@ function AuthOnboardingInner() {
           })}
         </div>
       </div>
-
-      {/* Live Missing OTP / DB Configuration Transparency Notice */}
-      {mode !== "login" && otpConfig && otpConfig.missing.length > 0 && (
-        <div className="rounded-lg border border-[#8F530B]/30 bg-[#FAF2E6] p-4 space-y-1.5 text-[13px]">
-          <div className="font-medium text-[#8F530B] inline-flex items-center gap-1.5">
-            <AlertTriangle className="w-4 h-4" strokeWidth={1.6} />
-            Live verification services require server configuration
-          </div>
-          <p className="text-[#555961]">
-            NYAY enforces real Email OTP and SMS OTP verification and never
-            bypasses missing credentials. Configure the following server
-            environment variables to activate registration & OTP delivery:
-          </p>
-          <ul className="list-disc pl-5 font-mono-meta text-[11px] text-[#15191F] space-y-0.5">
-            {otpConfig.missing.map((m) => (
-              <li key={m}>{m}</li>
-            ))}
-          </ul>
-        </div>
-      )}
 
       {submittedNotice && (
         <div className="rounded-lg border border-[#E5E2DA] bg-[#EEF5F1]/80 p-4 text-[13px] text-[#2D6A4F] font-medium flex items-start gap-2">
@@ -732,128 +562,36 @@ function AuthOnboardingInner() {
               </div>
             </div>
 
-            {/* Step B: Mandatory Email OTP & Mobile OTP Verification */}
+            {/* Step B: Contact Information */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Email Verification */}
-              <div className="rounded-lg border border-[#E5E2DA] bg-[#F7F6F2] p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-[12px] font-medium text-[#15191F] inline-flex items-center gap-1.5">
-                    <Mail className="w-3.5 h-3.5 text-[#9A742B]" strokeWidth={1.5} />
-                    Email address (compulsory) *
-                  </label>
-                  {emailVerifiedTarget && (
-                    <span className="text-[11px] font-medium text-[#2D6A4F]">
-                      Verified
-                    </span>
-                  )}
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    required
-                    type="email"
-                    value={email}
-                    disabled={Boolean(emailVerifiedTarget)}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@domain.com"
-                    className="flex-1 h-9 px-3 rounded-md border border-[#E5E2DA] bg-white text-[13px] disabled:opacity-70"
-                  />
-                  {!emailVerifiedTarget && (
-                    <button
-                      type="button"
-                      disabled={busy || emailCooldown > 0}
-                      onClick={() =>
-                        handleSendOtp("email", email, "registration")
-                      }
-                      className="h-9 px-3 rounded-md border border-[#E5E2DA] bg-white hover:bg-[#EFEDE7] text-[12px] font-medium cursor-pointer shrink-0 disabled:opacity-50"
-                    >
-                      {emailCooldown > 0
-                        ? `Resend (${emailCooldown}s)`
-                        : "Send OTP"}
-                    </button>
-                  )}
-                </div>
-                {!emailVerifiedTarget && (
-                  <div className="flex gap-2">
-                    <input
-                      maxLength={6}
-                      value={emailOtp}
-                      onChange={(e) =>
-                        setEmailOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
-                      }
-                      placeholder="6-digit Email OTP"
-                      className="flex-1 h-9 px-3 rounded-md border border-[#E5E2DA] bg-white text-[13px] font-mono-meta"
-                    />
-                    <button
-                      type="button"
-                      disabled={busy || emailOtp.length !== 6}
-                      onClick={() => handleVerifyOtp("email", email, emailOtp)}
-                      className="h-9 px-3 rounded-md bg-[#14243A] text-white text-[12px] font-medium cursor-pointer disabled:opacity-50"
-                    >
-                      Verify
-                    </button>
-                  </div>
-                )}
+              <div>
+                <label className="block text-[12px] font-medium text-[#15191F] mb-1 inline-flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-[#9A742B]" strokeWidth={1.5} />
+                  Email address (compulsory) *
+                </label>
+                <input
+                  required
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@domain.com"
+                  className="w-full h-10 px-3 rounded-lg border border-[#E5E2DA] bg-[#F7F6F2] text-[13px]"
+                />
               </div>
 
-              {/* Mobile Phone Verification */}
-              <div className="rounded-lg border border-[#E5E2DA] bg-[#F7F6F2] p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-[12px] font-medium text-[#15191F] inline-flex items-center gap-1.5">
-                    <Phone className="w-3.5 h-3.5 text-[#9A742B]" strokeWidth={1.5} />
-                    Mobile number (compulsory) *
-                  </label>
-                  {phoneVerifiedTarget && (
-                    <span className="text-[11px] font-medium text-[#2D6A4F]">
-                      Verified
-                    </span>
-                  )}
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    required
-                    type="tel"
-                    value={phone}
-                    disabled={Boolean(phoneVerifiedTarget)}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+9198XXXXXXXX"
-                    className="flex-1 h-9 px-3 rounded-md border border-[#E5E2DA] bg-white text-[13px] font-mono-meta disabled:opacity-70"
-                  />
-                  {!phoneVerifiedTarget && (
-                    <button
-                      type="button"
-                      disabled={busy || phoneCooldown > 0}
-                      onClick={() =>
-                        handleSendOtp("phone", phone, "registration")
-                      }
-                      className="h-9 px-3 rounded-md border border-[#E5E2DA] bg-white hover:bg-[#EFEDE7] text-[12px] font-medium cursor-pointer shrink-0 disabled:opacity-50"
-                    >
-                      {phoneCooldown > 0
-                        ? `Resend (${phoneCooldown}s)`
-                        : "Send OTP"}
-                    </button>
-                  )}
-                </div>
-                {!phoneVerifiedTarget && (
-                  <div className="flex gap-2">
-                    <input
-                      maxLength={6}
-                      value={phoneOtp}
-                      onChange={(e) =>
-                        setPhoneOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
-                      }
-                      placeholder="6-digit Mobile OTP"
-                      className="flex-1 h-9 px-3 rounded-md border border-[#E5E2DA] bg-white text-[13px] font-mono-meta"
-                    />
-                    <button
-                      type="button"
-                      disabled={busy || phoneOtp.length !== 6}
-                      onClick={() => handleVerifyOtp("phone", phone, phoneOtp)}
-                      className="h-9 px-3 rounded-md bg-[#14243A] text-white text-[12px] font-medium cursor-pointer disabled:opacity-50"
-                    >
-                      Verify
-                    </button>
-                  </div>
-                )}
+              <div>
+                <label className="block text-[12px] font-medium text-[#15191F] mb-1 inline-flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-[#9A742B]" strokeWidth={1.5} />
+                  Mobile number (compulsory) *
+                </label>
+                <input
+                  required
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+9198XXXXXXXX"
+                  className="w-full h-10 px-3 rounded-lg border border-[#E5E2DA] bg-[#F7F6F2] text-[13px] font-mono-meta"
+                />
               </div>
             </div>
 
@@ -1182,8 +920,8 @@ function AuthOnboardingInner() {
                   <Lock className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
                   <span>
                     Documents never auto-verify credentials. Bar Council
-                    verification requires administrative review alongside verified
-                    email and mobile OTPs.
+                    verification requires administrative review before public Bar
+                    verified status is granted.
                   </span>
                 </div>
               </div>
@@ -1198,7 +936,7 @@ function AuthOnboardingInner() {
               />
               <span>
                 I confirm my entered details match my official documents and
-                consent to NYAY identity & OTP verification.
+                consent to NYAY identity review.
               </span>
             </label>
 
@@ -1268,171 +1006,25 @@ function AuthOnboardingInner() {
                   )}
                 </div>
 
-                {/* Email & Phone OTP Status / Safe Migration Verification */}
+                {/* Contact Details Summary */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="rounded-lg border border-[#E5E2DA] bg-[#F7F6F2] p-4 space-y-2.5">
-                    <div className="flex items-center justify-between text-[12px]">
-                      <span className="font-medium text-[#15191F]">
-                        Email verification
-                      </span>
-                      <span
-                        className={
-                          activeUser.emailVerified
-                            ? "text-[#2D6A4F] font-medium"
-                            : "text-[#9E2A2B] font-medium"
-                        }
-                      >
-                        {activeUser.emailVerified ? "Verified" : "Unverified"}
-                      </span>
+                  <div className="rounded-lg border border-[#E5E2DA] bg-[#F7F6F2] p-4 space-y-1">
+                    <div className="text-[12px] font-medium text-[#15191F]">
+                      Registered Email
                     </div>
-                    {activeUser.emailVerified ? (
-                      <div className="text-[13px] font-mono-meta text-[#555961]">
-                        {activeUser.email}
-                      </div>
-                    ) : (
-                      <>
-                        <div className="flex gap-2">
-                          <input
-                            type="email"
-                            value={manageEmailInput}
-                            onChange={(e) => setManageEmailInput(e.target.value)}
-                            placeholder="Enter email address"
-                            className="flex-1 h-9 px-3 rounded-md border border-[#E5E2DA] bg-white text-[13px]"
-                          />
-                          <button
-                            type="button"
-                            disabled={busy || emailCooldown > 0}
-                            onClick={() =>
-                              handleSendOtp(
-                                "email",
-                                manageEmailInput,
-                                "migration"
-                              )
-                            }
-                            className="h-9 px-3 rounded-md border border-[#E5E2DA] bg-white text-[12px] font-medium cursor-pointer"
-                          >
-                            {emailCooldown > 0
-                              ? `${emailCooldown}s`
-                              : "Send OTP"}
-                          </button>
-                        </div>
-                        <div className="flex gap-2">
-                          <input
-                            maxLength={6}
-                            value={manageEmailOtp}
-                            onChange={(e) =>
-                              setManageEmailOtp(
-                                e.target.value.replace(/\D/g, "").slice(0, 6)
-                              )
-                            }
-                            placeholder="6-digit Email OTP"
-                            className="flex-1 h-9 px-3 rounded-md border border-[#E5E2DA] bg-white text-[13px] font-mono-meta"
-                          />
-                          <button
-                            type="button"
-                            disabled={busy || manageEmailOtp.length !== 6}
-                            onClick={() =>
-                              handleVerifyOtp(
-                                "email",
-                                manageEmailInput,
-                                manageEmailOtp,
-                                true
-                              )
-                            }
-                            className="h-9 px-3 rounded-md bg-[#14243A] text-white text-[12px] font-medium cursor-pointer"
-                          >
-                            Verify
-                          </button>
-                        </div>
-                      </>
-                    )}
+                    <div className="text-[13px] font-mono-meta text-[#555961]">
+                      {activeUser.email || "Not recorded"}
+                    </div>
                   </div>
-
-                  <div className="rounded-lg border border-[#E5E2DA] bg-[#F7F6F2] p-4 space-y-2.5">
-                    <div className="flex items-center justify-between text-[12px]">
-                      <span className="font-medium text-[#15191F]">
-                        Mobile verification
-                      </span>
-                      <span
-                        className={
-                          activeUser.phoneVerified
-                            ? "text-[#2D6A4F] font-medium"
-                            : "text-[#9E2A2B] font-medium"
-                        }
-                      >
-                        {activeUser.phoneVerified ? "Verified" : "Unverified"}
-                      </span>
+                  <div className="rounded-lg border border-[#E5E2DA] bg-[#F7F6F2] p-4 space-y-1">
+                    <div className="text-[12px] font-medium text-[#15191F]">
+                      Registered Mobile
                     </div>
-                    {activeUser.phoneVerified ? (
-                      <div className="text-[13px] font-mono-meta text-[#555961]">
-                        {activeUser.phone}
-                      </div>
-                    ) : (
-                      <>
-                        <div className="flex gap-2">
-                          <input
-                            type="tel"
-                            value={managePhoneInput}
-                            onChange={(e) => setManagePhoneInput(e.target.value)}
-                            placeholder="+9198XXXXXXXX"
-                            className="flex-1 h-9 px-3 rounded-md border border-[#E5E2DA] bg-white text-[13px] font-mono-meta"
-                          />
-                          <button
-                            type="button"
-                            disabled={busy || phoneCooldown > 0}
-                            onClick={() =>
-                              handleSendOtp(
-                                "phone",
-                                managePhoneInput,
-                                "migration"
-                              )
-                            }
-                            className="h-9 px-3 rounded-md border border-[#E5E2DA] bg-white text-[12px] font-medium cursor-pointer"
-                          >
-                            {phoneCooldown > 0
-                              ? `${phoneCooldown}s`
-                              : "Send OTP"}
-                          </button>
-                        </div>
-                        <div className="flex gap-2">
-                          <input
-                            maxLength={6}
-                            value={managePhoneOtp}
-                            onChange={(e) =>
-                              setManagePhoneOtp(
-                                e.target.value.replace(/\D/g, "").slice(0, 6)
-                              )
-                            }
-                            placeholder="6-digit Mobile OTP"
-                            className="flex-1 h-9 px-3 rounded-md border border-[#E5E2DA] bg-white text-[13px] font-mono-meta"
-                          />
-                          <button
-                            type="button"
-                            disabled={busy || managePhoneOtp.length !== 6}
-                            onClick={() =>
-                              handleVerifyOtp(
-                                "phone",
-                                managePhoneInput,
-                                managePhoneOtp,
-                                true
-                              )
-                            }
-                            className="h-9 px-3 rounded-md bg-[#14243A] text-white text-[12px] font-medium cursor-pointer"
-                          >
-                            Verify
-                          </button>
-                        </div>
-                      </>
-                    )}
+                    <div className="text-[13px] font-mono-meta text-[#555961]">
+                      {activeUser.phone || "Not recorded"}
+                    </div>
                   </div>
                 </div>
-
-                {!emailAndPhoneVerified && (
-                  <div className="border-l-2 border-[#9E2A2B] pl-3 py-1 text-[13px] text-[#9E2A2B]">
-                    Protected application features remain locked until both
-                    email and mobile phone OTPs are verified.
-                  </div>
-                )}
               </div>
 
               {/* Advocate Profile Management (Civil/Criminal Classification, Specialties, Fees, Verified Stats) */}

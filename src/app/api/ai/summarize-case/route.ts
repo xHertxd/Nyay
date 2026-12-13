@@ -50,10 +50,10 @@ export async function POST(request: Request) {
   const { pool, user } = await getAuthenticatedDbUser();
 
   if (pool) {
-    if (!user || !user.emailVerified || !user.phoneVerified) {
+    if (!user) {
       return NextResponse.json(
-        { ok: false, error: "Verified email and mobile session required to summarize CaseLink records." },
-        { status: 403 }
+        { ok: false, error: "Authentication required to summarize CaseLink records." },
+        { status: 401 }
       );
     }
 

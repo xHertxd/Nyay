@@ -33,8 +33,6 @@ export async function GET(request: Request) {
              cases_won, cases_lost, outcome_definition_note, bio, verified
       from registered_users
       where role = 'lawyer'
-        and email_verified = true
-        and phone_verified = true
     `);
 
     let lawyers = res.rows.map((r) => ({

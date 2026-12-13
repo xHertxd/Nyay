@@ -19,12 +19,6 @@ export async function POST(
       { status: 403 }
     );
   }
-  if (!user.emailVerified || !user.phoneVerified) {
-    return NextResponse.json(
-      { ok: false, error: "Email and phone verification required." },
-      { status: 403 }
-    );
-  }
 
   let body: { lawyerId?: string };
   try {

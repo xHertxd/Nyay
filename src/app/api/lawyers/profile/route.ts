@@ -18,15 +18,6 @@ export async function PATCH(request: Request) {
       { status: 403 }
     );
   }
-  if (!user.emailVerified || !user.phoneVerified) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: "Email and phone OTP verification required before managing profile.",
-      },
-      { status: 403 }
-    );
-  }
 
   let body: {
     lawyerCategory?: "civil" | "criminal" | "both";

@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle,
   ArrowRight,
   Briefcase,
   Check,
@@ -53,7 +52,6 @@ export default function CitizenHubPage() {
   const {
     state,
     activeUser,
-    emailAndPhoneVerified,
     switchRandomLawyerFromCitizen,
     getProfile,
     refreshServerState,
@@ -482,25 +480,6 @@ export default function CitizenHubPage() {
           </button>
         </div>
       </div>
-
-      {/* Verification / DB Warnings */}
-      {!emailAndPhoneVerified && activeUser.id && (
-        <div className="border border-[#E5C98B] bg-[#FAF6EC] rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5 text-[13px] text-[#15191F]">
-            <AlertTriangle className="w-4 h-4 text-[#9A742B] shrink-0 mt-0.5" />
-            <span>
-              Mandatory email & mobile OTP verification must be completed before
-              submitting Case Offers or verifying CaseLink codes.
-            </span>
-          </div>
-          <Link
-            href="/auth"
-            className="text-[13px] font-medium text-[#14243A] underline underline-offset-4 shrink-0"
-          >
-            Verify account
-          </Link>
-        </div>
-      )}
 
       {!dbConnected && (
         <div className="border border-[#E5E2DA] bg-white rounded-lg px-4 py-3 text-[13px] text-[#555961]">

@@ -46,7 +46,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const {
     isAuthenticated,
     isAdminSession,
-    emailAndPhoneVerified,
     activeUser,
     signedInAccounts,
     activeStaffGrant,
@@ -859,33 +858,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   Add separate personal account
                 </Link>
               </div>
-            </div>
-          ) : isAuthenticated &&
-            !isAdminSession &&
-            !emailAndPhoneVerified &&
-            pathname !== "/" &&
-            pathname !== "/auth" &&
-            pathname !== "/assistant" &&
-            pathname !== "/connect" &&
-            pathname !== "/navigator" ? (
-            <div className="max-w-xl mx-auto my-12 nyaya-surface rounded-xl p-6 space-y-4">
-              <div className="text-[12px] text-[#9E2A2B] font-medium">
-                Email & Mobile OTP Verification Required
-              </div>
-              <h1 className="font-editorial text-[26px] font-normal text-[#15191F]">
-                Complete contact verification to continue
-              </h1>
-              <p className="text-[14px] text-[#555961]">
-                Accounts with an unverified email or phone number cannot access
-                Case Offers, CaseLink connections, or case workspaces. Verify
-                both via OTP in Account Management.
-              </p>
-              <Link
-                href="/auth?mode=manage"
-                className="h-9 px-4 rounded-lg bg-[#14243A] text-white text-[13px] font-medium inline-flex items-center"
-              >
-                Verify Email & Phone OTP →
-              </Link>
             </div>
           ) : !isAuthenticated &&
             pathname !== "/" &&

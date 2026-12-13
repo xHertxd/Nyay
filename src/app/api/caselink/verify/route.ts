@@ -4,9 +4,10 @@ import {
   checkRateLimit,
   getAuthenticatedDbUser,
   getClientIpHash,
+  normalizeEmail,
+  normalizePhone,
   sha256Hex,
 } from "@/lib/server/auth";
-import { normalizeEmail, normalizePhone } from "@/lib/server/otp";
 
 export async function POST(request: Request) {
   const { pool, user } = await getAuthenticatedDbUser();
@@ -18,13 +19,7 @@ export async function POST(request: Request) {
   }
   if (!user || user.role !== "citizen") {
     return NextResponse.json(
-      { ok: false, error: "Only verified Citizens can verify CaseLink invitations." },
-      { status: 403 }
-    );
-  }
-  if (!user.emailVerified || !user.phoneVerified) {
-    return NextResponse.json(
-      { ok: false, error: "Email and mobile OTP verification are mandatory." },
+      { ok: false, error: "Only registered Citizens can verify CaseLink invitations." },
       { status: 403 }
     );
   }

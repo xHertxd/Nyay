@@ -4,7 +4,6 @@ import React, { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
-  AlertTriangle,
   ArrowRight,
   Check,
   Copy,
@@ -39,7 +38,7 @@ interface ApiCaseItem {
 
 function LawyerHubInner() {
   const searchParams = useSearchParams();
-  const { state, activeUser, emailAndPhoneVerified, getProfile } = useNyaya();
+  const { state, activeUser, getProfile } = useNyaya();
 
   const [invitations, setInvitations] = useState<CaseLinkInvitation[]>([]);
   const [offers, setOffers] = useState<CaseOffer[]>([]);
@@ -308,25 +307,6 @@ function LawyerHubInner() {
           </Link>
         </div>
       </div>
-
-      {/* Verification / DB Status */}
-      {!emailAndPhoneVerified && activeUser.id && (
-        <div className="border border-[#E5C98B] bg-[#FAF6EC] rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5 text-[13px] text-[#15191F]">
-            <AlertTriangle className="w-4 h-4 text-[#9A742B] shrink-0 mt-0.5" />
-            <span>
-              Complete email & mobile OTP verification before responding to Case
-              Offers or issuing CaseLink invitations.
-            </span>
-          </div>
-          <Link
-            href="/auth"
-            className="text-[13px] font-medium text-[#14243A] underline underline-offset-4 shrink-0"
-          >
-            Verify account
-          </Link>
-        </div>
-      )}
 
       {!dbConnected && (
         <div className="border border-[#E5E2DA] bg-white rounded-lg px-4 py-3 text-[13px] text-[#555961]">

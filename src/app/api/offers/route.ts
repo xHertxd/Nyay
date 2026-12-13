@@ -14,12 +14,6 @@ export async function GET() {
   if (!user) {
     return NextResponse.json({ ok: false, error: "Authentication required." }, { status: 401 });
   }
-  if (!user.emailVerified || !user.phoneVerified) {
-    return NextResponse.json(
-      { ok: false, error: "Verify both email and phone OTP before accessing Case Offers." },
-      { status: 403 }
-    );
-  }
 
   if (user.role === "citizen") {
     const offersRes = await pool.query(
@@ -148,13 +142,7 @@ export async function POST(request: Request) {
   }
   if (!user || user.role !== "citizen") {
     return NextResponse.json(
-      { ok: false, error: "Only verified Citizens can submit Case Offers." },
-      { status: 403 }
-    );
-  }
-  if (!user.emailVerified || !user.phoneVerified) {
-    return NextResponse.json(
-      { ok: false, error: "Email and mobile OTP verification are mandatory." },
+      { ok: false, error: "Only registered Citizens can submit Case Offers." },
       { status: 403 }
     );
   }

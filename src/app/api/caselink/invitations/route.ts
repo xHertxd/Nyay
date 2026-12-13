@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import crypto from "node:crypto";
-import { checkRateLimit, getAuthenticatedDbUser, getClientIpHash, sha256Hex } from "@/lib/server/auth";
-import { normalizeEmail, normalizePhone } from "@/lib/server/otp";
+import {
+  checkRateLimit,
+  getAuthenticatedDbUser,
+  getClientIpHash,
+  normalizeEmail,
+  normalizePhone,
+  sha256Hex,
+} from "@/lib/server/auth";
 
 function generateInvitationCode(): string {
   const bytes = crypto.randomBytes(6).toString("hex").toUpperCase();
@@ -19,12 +25,6 @@ export async function GET() {
   }
   if (!user) {
     return NextResponse.json({ ok: false, error: "Authentication required." }, { status: 401 });
-  }
-  if (!user.emailVerified || !user.phoneVerified) {
-    return NextResponse.json(
-      { ok: false, error: "Email and phone OTP verification required." },
-      { status: 403 }
-    );
   }
 
   // Expire outdated active invitations gracefully
@@ -106,12 +106,6 @@ export async function POST(request: Request) {
   if (!user || user.role !== "lawyer") {
     return NextResponse.json(
       { ok: false, error: "Only verified Advocates can initiate CaseLink invitations." },
-      { status: 403 }
-    );
-  }
-  if (!user.emailVerified || !user.phoneVerified) {
-    return NextResponse.json(
-      { ok: false, error: "Email and phone OTP verification required." },
       { status: 403 }
     );
   }
