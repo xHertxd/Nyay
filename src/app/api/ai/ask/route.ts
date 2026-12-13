@@ -52,8 +52,11 @@ export async function POST(request: Request) {
           language === "hi" ? "Hindi" : "English"
         }. Provide plain-language general legal information ONLY from the verified excerpts below. Do not invent sections, URLs, or predict case outcomes. Question: ${question}\n\nVerified Sources:\n${contextText}`;
 
+        const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
         const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+            apiKey
+          )}`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
