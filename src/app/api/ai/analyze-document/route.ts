@@ -7,25 +7,30 @@ export async function POST(request: Request) {
       fileName?: string;
       extractedText?: string;
       question?: string;
+      fileBase64?: string;
+      mimeType?: string;
     };
 
     const text = (body.extractedText ?? "").trim();
+    const fileBase64 = (body.fileBase64 ?? "").trim();
+    const mimeType = (body.mimeType ?? "").trim();
     const fileName = body.fileName?.trim() || "Uploaded_Document";
 
-    if (!text) {
+    if (!text && !fileBase64) {
       return NextResponse.json(
-        { error: "No readable text found in document." },
+        { error: "Upload a document/photo or paste text to explain." },
         { status: 400 }
       );
     }
 
     const result = await explainLegalDocument({
       fileName,
-      text,
+      text: text || `Uploaded file: ${fileName}`,
       question: body.question?.trim() || undefined,
+      fileBase64: fileBase64 || undefined,
+      mimeType: mimeType || undefined,
     });
 
-    // Preserve backward-compatible fields (`datesExtracted`) alongside new rich fields
     return NextResponse.json({
       ...result,
       datesExtracted: result.importantDates.map((d) => ({

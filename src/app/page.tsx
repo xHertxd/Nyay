@@ -79,6 +79,27 @@ export default function HomePage() {
             </Link>
           )}
           <Link
+            href="/triage"
+            className="text-[#15191F] font-medium hover:text-[#9A742B] inline-flex items-center gap-1 transition-colors"
+          >
+            Start guided triage
+            <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+          </Link>
+          <Link
+            href="/legal-aid"
+            className="text-[#15191F] font-medium hover:text-[#9A742B] inline-flex items-center gap-1 transition-colors"
+          >
+            Free legal aid
+            <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+          </Link>
+          <Link
+            href="/rights"
+            className="text-[#555961] hover:text-[#15191F] inline-flex items-center gap-1 transition-colors"
+          >
+            Know your rights
+            <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+          </Link>
+          <Link
             href="/forum"
             className="text-[#555961] hover:text-[#15191F] inline-flex items-center gap-1 transition-colors"
           >

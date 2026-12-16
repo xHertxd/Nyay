@@ -117,6 +117,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             label: "Member",
             items: [
               { href: "/dashboard", label: "Overview", icon: Home },
+              { href: "/triage", label: "Problem triage", icon: Compass },
+              { href: "/legal-aid", label: "Free legal aid", icon: HandHeart },
+              { href: "/rights", label: "Know your rights", icon: BookOpen },
               { href: "/connect", label: "Find advocates", icon: Briefcase },
               { href: "/citizen", label: "Offers & CaseLink", icon: UserCheck },
               { href: "/cases", label: "My cases", icon: FolderKanban },
@@ -128,10 +131,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {
           label: "Tools",
           items: [
-            { href: "/assistant", label: "Ask NYAI & Voice", icon: MessageSquareText },
+            { href: "/assistant", label: "NYAI Chat & Voice", icon: MessageSquareText },
             { href: "/analyze", label: "Explain document", icon: FileSearch },
             { href: "/documents", label: "Document studio", icon: PenTool },
-            { href: "/legal-aid", label: "Free legal aid", icon: HandHeart },
             { href: "/navigator", label: "Justice navigator", icon: BookOpen },
           ],
         },
@@ -871,6 +873,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ) : !isAuthenticated &&
             pathname !== "/" &&
             pathname !== "/auth" &&
+            pathname !== "/triage" &&
+            pathname !== "/rights" &&
             pathname !== "/assistant" &&
             pathname !== "/analyze" &&
             pathname !== "/connect" &&

@@ -15,6 +15,7 @@ import {
   formatCategoryLabel,
   formatFeeRange,
 } from "@/lib/legal-classifications";
+import { LawyerReviewSection } from "@/components/reviews/LawyerReviewSection";
 
 export default function LawyerProfilePage({
   params,
@@ -215,6 +216,9 @@ export default function LawyerProfilePage({
           </span>
         </div>
       </div>
+
+      {/* Verified Client Ratings & Reviews */}
+      <LawyerReviewSection lawyerId={profile.id} lawyerName={profile.fullName} />
     </div>
   );
 }

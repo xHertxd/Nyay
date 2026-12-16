@@ -363,6 +363,65 @@ export async function ensureDatabaseSchema(pool: Pool): Promise<void> {
 
     create index if not exists idx_evidence_vault_user_created
       on evidence_vault_items(user_id, created_at desc);
+
+    create table if not exists legal_aid_applications (
+      id text primary key,
+      user_id text not null references registered_users(id) on delete cascade,
+      reference_code text not null unique,
+      applicant_name text not null,
+      state_ut text not null,
+      district text not null default '',
+      issue_category text not null,
+      issue_summary text not null,
+      household_income_range text not null default 'prefer_not_to_say',
+      eligibility_categories text[] not null default '{}',
+      target_organisation text not null,
+      preferred_language text not null default 'English',
+      consent_granted boolean not null default false,
+      consent_timestamp timestamptz,
+      status text not null default 'submitted' check (status in ('submitted', 'under_review', 'organisation_contacted', 'advocate_assigned', 'appointment_scheduled', 'assistance_received')),
+      assigned_advocate_name text not null default '',
+      appointment_at timestamptz,
+      status_history jsonb not null default '[]'::jsonb,
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now()
+    );
+
+    create index if not exists idx_legal_aid_apps_user_created
+      on legal_aid_applications(user_id, created_at desc);
+
+    create table if not exists lawyer_reviews (
+      review_id text primary key,
+      case_link_id text not null unique references case_workspaces(id) on delete cascade,
+      lawyer_id text not null references registered_users(id) on delete cascade,
+      client_id text not null references registered_users(id) on delete cascade,
+      overall_rating integer not null check (overall_rating between 1 and 5),
+      communication_rating integer not null check (communication_rating between 1 and 5),
+      professionalism_rating integer not null check (professionalism_rating between 1 and 5),
+      responsiveness_rating integer not null check (responsiveness_rating between 1 and 5),
+      fee_transparency_rating integer not null check (fee_transparency_rating between 1 and 5),
+      review_text text not null default '',
+      show_client_name boolean not null default false,
+      moderation_status text not null default 'published' check (moderation_status in ('published', 'reported', 'hidden_by_admin')),
+      edited_at timestamptz,
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now()
+    );
+
+    create index if not exists idx_lawyer_reviews_lawyer
+      on lawyer_reviews(lawyer_id, created_at desc);
+
+    create table if not exists lawyer_review_reports (
+      report_id text primary key,
+      review_id text not null references lawyer_reviews(review_id) on delete cascade,
+      reporter_user_id text not null references registered_users(id) on delete cascade,
+      reason text not null,
+      status text not null default 'open' check (status in ('open', 'dismissed', 'actioned')),
+      reviewed_by text,
+      moderator_note text not null default '',
+      created_at timestamptz not null default now(),
+      reviewed_at timestamptz
+    );
   `);
 
   schemaEnsured = true;

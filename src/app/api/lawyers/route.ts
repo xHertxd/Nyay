@@ -25,14 +25,23 @@ export async function GET(request: Request) {
     const sort = searchParams.get("sort") ?? "name_asc";
 
     const res = await pool.query(`
-      select id, unique_code, full_name, city, jurisdiction,
-             state_bar_council, bar_council_id, enrollment_year, enrollment_date,
-             lawyer_category, civil_specialties, criminal_specialties, practice_areas,
-             qualifications, years_experience, fee_min, fee_max,
-             public_contact_email, public_contact_phone,
-             cases_won, cases_lost, outcome_definition_note, bio, verified
-      from registered_users
-      where role = 'lawyer'
+      select u.id, u.unique_code, u.full_name, u.city, u.jurisdiction,
+             u.state_bar_council, u.bar_council_id, u.enrollment_year, u.enrollment_date,
+             u.lawyer_category, u.civil_specialties, u.criminal_specialties, u.practice_areas,
+             u.qualifications, u.years_experience, u.fee_min, u.fee_max,
+             u.public_contact_email, u.public_contact_phone,
+             u.cases_won, u.cases_lost, u.outcome_definition_note, u.bio, u.verified,
+             rev.average_rating, rev.review_count
+      from registered_users u
+      left join (
+        select lawyer_id,
+               round(avg(overall_rating)::numeric, 2) as average_rating,
+               count(*)::integer as review_count
+        from lawyer_reviews
+        where moderation_status <> 'hidden_by_admin'
+        group by lawyer_id
+      ) rev on rev.lawyer_id = u.id
+      where u.role = 'lawyer'
     `);
 
     let lawyers = res.rows.map((r) => ({
@@ -60,6 +69,8 @@ export async function GET(request: Request) {
       outcomeDefinitionNote: r.outcome_definition_note ?? null,
       bio: r.bio ?? "",
       verified: Boolean(r.verified),
+      averageRating: r.average_rating !== null && r.average_rating !== undefined ? Number(r.average_rating) : null,
+      reviewCount: Number(r.review_count ?? 0),
     }));
 
     lawyers = lawyers.filter((l) => {

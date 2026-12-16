@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { useNyaya } from "@/lib/nyaya-context";
+import { ReportedReviewsModerationPanel } from "@/components/reviews/ReportedReviewsModerationPanel";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import type {
   StaffPermission,
@@ -568,6 +569,10 @@ export default function AdminDashboardPage() {
                   </div>
                 )}
               </div>
+            )}
+
+            {hasStaffPermission("forum_moderation") && (
+              <ReportedReviewsModerationPanel />
             )}
           </section>
         )}

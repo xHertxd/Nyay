@@ -1,13 +1,14 @@
 "use client";
 
-import React, { use, useEffect, useState } from "react";
+import React, { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, FileText, Lock, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, FileText, Lock, Star, X } from "lucide-react";
 import { useNyaya } from "@/lib/nyaya-context";
 import { daysUntil, formatDate, formatDateTime } from "@/lib/format";
 import { CaseSubNav } from "@/components/caselink/CaseSubNav";
 import { CaseAiSummaryCard } from "@/components/caselink/CaseAiSummaryCard";
 import { CaseTimelineView } from "@/components/caselink/CaseTimelineView";
+import { CaseLinkReviewForm } from "@/components/reviews/LawyerReviewSection";
 import { AccessRestricted } from "@/components/ui/AccessRestricted";
 import { DateVerificationBadges, PriorityBadge } from "@/components/ui/Badges";
 import { LegalSafeguardNotice } from "@/components/ui/LegalSafeguardBanner";
@@ -36,6 +37,59 @@ export default function CitizenCaseDashboardPage({
 
   const [closeModalOpen, setCloseModalOpen] = useState(false);
   const [closeReason, setCloseReason] = useState("");
+  const [rateModalOpen, setRateModalOpen] = useState(false);
+  const [reviewState, setReviewState] = useState<{
+    eligible: boolean;
+    existingReview: {
+      reviewId: string;
+      caseLinkId: string;
+      overallRating: number;
+      communicationRating: number;
+      professionalismRating: number;
+      responsivenessRating: number;
+      feeTransparencyRating: number;
+      reviewText: string;
+      showClientName: boolean;
+      isEdited: boolean;
+    } | null;
+  }>({ eligible: false, existingReview: null });
+
+  const refreshCaseReview = useCallback(async () => {
+    try {
+      const res = await fetch(
+        `/api/reviews?caseLinkId=${encodeURIComponent(id)}`,
+        { cache: "no-store" }
+      );
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setReviewState({
+          eligible: Boolean(data.eligible),
+          existingReview: data.existingReview ?? null,
+        });
+      }
+    } catch {
+      // ignore offline error
+    }
+  }, [id]);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/reviews?caseLinkId=${encodeURIComponent(id)}`, {
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.ok) return;
+        setReviewState({
+          eligible: Boolean(data.eligible),
+          existingReview: data.existingReview ?? null,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   const caseItem = state.cases.find((c) => c.id === id);
 
@@ -191,7 +245,25 @@ export default function CitizenCaseDashboardPage({
             >
               Message Counsel
             </Link>
+            {reviewState.eligible && (
+              <button
+                type="button"
+                onClick={() => setRateModalOpen(true)}
+                className="h-9 px-4 rounded-md border border-[#9A742B]/40 bg-[#FAF6EC] hover:bg-[#F5EEDC] text-[#7D5C1E] text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Star className="w-3.5 h-3.5 fill-[#9A742B] text-[#9A742B]" strokeWidth={1.5} />
+                {reviewState.existingReview ? "Edit Verified Review" : "Rate Lawyer"}
+              </button>
+            )}
           </div>
+          {lawyer && (
+            <Link
+              href={`/lawyer/${lawyer.id}`}
+              className="inline-block text-[12px] text-[#7C8088] hover:text-[#15191F] underline underline-offset-4"
+            >
+              View counsel public profile &amp; verified reviews
+            </Link>
+          )}
         </div>
       </section>
 
@@ -377,6 +449,42 @@ export default function CitizenCaseDashboardPage({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {rateModalOpen && (
+        <div className="fixed inset-0 z-50 bg-[#15191F]/35 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-[#E5E2DA] nyaya-shadow-float max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
+            <div className="flex items-start justify-between border-b border-[#E5E2DA] pb-3">
+              <div>
+                <div className="text-[11px] font-mono-meta text-[#9A742B]">
+                  Verified CaseLink Feedback · {caseItem.caseReference}
+                </div>
+                <h2 className="font-editorial text-[22px] font-normal text-[#15191F]">
+                  {reviewState.existingReview
+                    ? "Edit Your Verified Client Review"
+                    : "Rate Assigned Advocate"}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRateModalOpen(false)}
+                className="p-1 text-[#7C8088] cursor-pointer"
+              >
+                <X className="w-4 h-4" strokeWidth={1.5} />
+              </button>
+            </div>
+
+            <CaseLinkReviewForm
+              caseLinkId={id}
+              lawyerName={lawyer?.fullName}
+              existingReview={reviewState.existingReview}
+              onSuccess={() => {
+                void refreshCaseReview();
+              }}
+              onCancel={() => setRateModalOpen(false)}
+            />
+          </div>
         </div>
       )}
     </div>

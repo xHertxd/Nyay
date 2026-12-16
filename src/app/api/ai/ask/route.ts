@@ -61,6 +61,7 @@ export async function POST(request: Request) {
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
+            signal: AbortSignal.timeout(8000),
             body: JSON.stringify({
               contents: [{ parts: [{ text: prompt }] }],
             }),

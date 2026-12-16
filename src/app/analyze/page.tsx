@@ -8,6 +8,7 @@ import {
   CalendarClock,
   CheckCircle2,
   FileSearch,
+  HandHeart,
   Send,
   ShieldAlert,
   Sparkles,
@@ -17,6 +18,8 @@ import {
 interface AnalysisResult {
   fileName: string;
   classification: string;
+  extractedOcrText?: string;
+  ocrMode?: "gemini_vision_ocr" | "text_input" | "ocr_unavailable";
   whatItMeans?: string;
   issuedBy?: string;
   importantDates?: {
@@ -30,6 +33,11 @@ interface AnalysisResult {
     urgency: string;
     reference: string;
   }[];
+  terminology?: {
+    term: string;
+    simpleMeaning: string;
+  }[];
+  nextAssistanceSuggestions?: string[];
   professionalAttention?: {
     issue: string;
     reason: string;
@@ -81,7 +89,8 @@ export default function AnalyzeDocumentPage() {
   const runAnalysis = async (
     targetName: string,
     targetText: string,
-    qText?: string
+    qText?: string,
+    ocrPayload?: { fileBase64: string; mimeType: string }
   ) => {
     setLoading(true);
     try {
@@ -92,11 +101,16 @@ export default function AnalyzeDocumentPage() {
           fileName: targetName,
           extractedText: targetText,
           question: qText,
+          fileBase64: ocrPayload?.fileBase64,
+          mimeType: ocrPayload?.mimeType,
         }),
       });
       if (res.ok) {
         const data = (await res.json()) as AnalysisResult;
         setAnalysis(data);
+        if (data.extractedOcrText) {
+          setDocText(data.extractedOcrText);
+        }
       }
     } finally {
       setLoading(false);
@@ -109,20 +123,48 @@ export default function AnalyzeDocumentPage() {
     setFileName(file.name);
 
     let extracted = "";
+    let ocrPayload: { fileBase64: string; mimeType: string } | undefined;
+
     if (file.type.startsWith("text/") || file.name.endsWith(".txt")) {
       extracted = await file.text();
+    } else if (
+      file.type.startsWith("image/") ||
+      file.type === "application/pdf" ||
+      file.name.toLowerCase().endsWith(".pdf")
+    ) {
+      if (file.size <= 4 * 1024 * 1024) {
+        const dataUrl = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result ?? ""));
+          reader.onerror = () => resolve("");
+          reader.readAsDataURL(file);
+        });
+        if (dataUrl) {
+          ocrPayload = {
+            fileBase64: dataUrl,
+            mimeType: file.type || "application/pdf",
+          };
+        }
+      }
+      const buf = await file.arrayBuffer();
+      const raw = new TextDecoder("utf-8", { fatal: false }).decode(buf);
+      const printable = raw.replace(/[^\x20-\x7E\n\r]/g, " ").replace(/\s{3,}/g, "\n");
+      extracted =
+        printable.trim().length > 60 && !file.type.startsWith("image/")
+          ? printable.slice(0, 6000)
+          : `Uploaded file: ${file.name} (${file.type || "document"}). Running OCR extraction...`;
     } else {
-      // Basic readable ASCII text extraction fallback for local PDFs/uploads in browser
       const buf = await file.arrayBuffer();
       const raw = new TextDecoder("utf-8", { fatal: false }).decode(buf);
       const printable = raw.replace(/[^\x20-\x7E\n\r]/g, " ").replace(/\s{3,}/g, "\n");
       extracted =
         printable.trim().length > 40
           ? printable.slice(0, 6000)
-          : `Uploaded file: ${file.name} (${file.type || "binary document"}).\nNote: Scanned image or compressed PDF detected — paste extracted OCR text below to query specific clauses.`;
+          : `Uploaded file: ${file.name}. Paste text below to query specific clauses.`;
     }
+
     setDocText(extracted);
-    await runAnalysis(file.name, extracted);
+    await runAnalysis(file.name, extracted, undefined, ocrPayload);
     e.target.value = "";
   };
 
@@ -401,6 +443,54 @@ export default function AnalyzeDocumentPage() {
                   </ul>
                 </div>
               )}
+
+              {analysis.terminology && analysis.terminology.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-[13px] font-medium text-[#0F1E33]">
+                    Unfamiliar legal terms explained
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[12px]">
+                    {analysis.terminology.map((t) => (
+                      <div
+                        key={t.term}
+                        className="rounded-lg bg-[#FAF8F4] border border-[#0F1E33]/8 p-3 space-y-0.5"
+                      >
+                        <div className="font-medium text-[#0F1E33]">{t.term}</div>
+                        <div className="text-[#435166]">{t.simpleMeaning}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {analysis.nextAssistanceSuggestions &&
+                analysis.nextAssistanceSuggestions.length > 0 && (
+                  <div className="rounded-xl bg-[#E6F2EC]/55 border border-[#265E43]/20 p-3.5 space-y-2">
+                    <div className="text-[12px] font-medium text-[#265E43] flex items-center gap-1.5">
+                      <HandHeart className="w-4 h-4" strokeWidth={1.5} />
+                      Suggested next steps &amp; legal assistance
+                    </div>
+                    <ul className="space-y-1 text-[12px] text-[#0F1E33] list-disc pl-4">
+                      {analysis.nextAssistanceSuggestions.map((s) => (
+                        <li key={s}>{s}</li>
+                      ))}
+                    </ul>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <Link
+                        href="/legal-aid"
+                        className="h-7 px-2.5 rounded-md bg-[#0F1E33] text-white text-[11px] font-medium inline-flex items-center"
+                      >
+                        Check Free Legal Aid
+                      </Link>
+                      <Link
+                        href="/triage"
+                        className="h-7 px-2.5 rounded-md border border-[#0F1E33]/15 bg-white text-[#0F1E33] text-[11px] font-medium inline-flex items-center"
+                      >
+                        Guided Problem Triage
+                      </Link>
+                    </div>
+                  </div>
+                )}
 
               {analysis.keyClauses.length > 0 && (
                 <div className="space-y-1.5">

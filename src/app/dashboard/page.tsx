@@ -57,24 +57,44 @@ export default function CitizenOverviewDashboardPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 border-b border-[#E5E2DA] pb-8">
         {[
           {
+            href: "/triage",
+            title: "Guided problem triage",
+            desc: "Understand urgency & support path",
+          },
+          {
+            href: "/legal-aid",
+            title: "Free legal aid finder",
+            desc: "NALSA, DLSA eligibility & tracker",
+          },
+          {
+            href: "/rights",
+            title: "Know your rights",
+            desc: "Civil & criminal guides (EN / HI)",
+          },
+          {
             href: "/assistant",
-            title: "Ask a legal question",
-            desc: "English or Hindi grounded guidance",
+            title: "NYAI Chat & Voice",
+            desc: "Conversational Hindi & English AI",
           },
           {
             href: "/connect",
-            title: "Find a lawyer",
-            desc: "Consent-based CaseLink matching",
+            title: "Find an advocate",
+            desc: "Consent-based marketplace & offers",
           },
           {
             href: "/analyze",
-            title: "Analyse a document",
-            desc: "Extract dates, sums & clauses",
+            title: "Explain a document",
+            desc: "Photo/PDF OCR, terms & deadlines",
           },
           {
-            href: "/documents",
-            title: "Create a legal document",
-            desc: "RTI, consumer & formal notices",
+            href: "/deadlines",
+            title: "Deadline guardian",
+            desc: "Confirmed vs estimated dates",
+          },
+          {
+            href: "/vault",
+            title: "Evidence vault",
+            desc: "SHA-256 original record storage",
           },
         ].map((action) => (
           <Link

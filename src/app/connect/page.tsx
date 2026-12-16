@@ -12,6 +12,7 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Star,
   X,
 } from "lucide-react";
 import { useNyaya } from "@/lib/nyaya-context";
@@ -47,7 +48,10 @@ type DirectoryLawyer = Pick<
   | "outcomeDefinitionNote"
   | "bio"
   | "verified"
->;
+> & {
+  averageRating?: number | null;
+  reviewCount?: number;
+};
 
 export default function LawyerDiscoveryDirectoryPage() {
   const { state, dockerDbReady } = useNyaya();
@@ -285,14 +289,48 @@ export default function LawyerDiscoveryDirectoryPage() {
           </p>
         </div>
 
-        <Link
-          href="/citizen"
-          className="nyaya-interactive h-9 px-4 rounded-lg bg-[#14243A] text-white text-[13px] font-medium inline-flex items-center gap-1.5 hover:bg-[#1E3352] shrink-0 w-fit"
-        >
-          <Briefcase className="w-3.5 h-3.5" strokeWidth={1.5} />
-          Submit Case Offer (Tender)
-        </Link>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Link
+            href="/legal-aid"
+            className="nyaya-interactive h-9 px-3.5 rounded-lg border border-[#E5E2DA] bg-white text-[#15191F] text-[13px] font-medium inline-flex items-center gap-1.5 hover:bg-[#F7F6F2] w-fit"
+          >
+            Free Legal Aid (NALSA / DLSA)
+          </Link>
+          <Link
+            href="/citizen"
+            className="nyaya-interactive h-9 px-4 rounded-lg bg-[#14243A] text-white text-[13px] font-medium inline-flex items-center gap-1.5 hover:bg-[#1E3352] w-fit"
+          >
+            <Briefcase className="w-3.5 h-3.5" strokeWidth={1.5} />
+            Submit Case Offer (Tender)
+          </Link>
+        </div>
       </div>
+
+      {/* Equal Access Banner: Free Legal Aid & Guided Triage */}
+      <section className="rounded-xl border border-[#265E43]/25 bg-[#E6F2EC]/55 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <div className="text-[13px] font-medium text-[#15191F]">
+            Cannot afford private legal fees or unsure where to begin?
+          </div>
+          <p className="text-[12px] text-[#435166]">
+            Check whether you qualify for completely free legal aid (NALSA / DLSA / Tele-Law) or run Guided Problem Triage before hiring an advocate.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2 shrink-0">
+          <Link
+            href="/triage"
+            className="h-8 px-3 rounded-lg border border-[#14243A]/20 bg-white text-[12px] font-medium text-[#14243A] inline-flex items-center hover:bg-[#F7F6F2]"
+          >
+            Guided Triage
+          </Link>
+          <Link
+            href="/legal-aid"
+            className="h-8 px-3 rounded-lg bg-[#265E43] text-white text-[12px] font-medium inline-flex items-center hover:opacity-90"
+          >
+            Find Free Legal Aid
+          </Link>
+        </div>
+      </section>
 
       {/* Natural-Language Smart Search & AI Matching */}
       <section className="nyaya-surface rounded-xl p-5 space-y-3">
@@ -526,6 +564,18 @@ export default function LawyerDiscoveryDirectoryPage() {
                       {lawyer.yearsExperience ?? 0} yrs ·{" "}
                       {lawyer.jurisdiction || lawyer.city}
                     </div>
+                    {typeof lawyer.reviewCount === "number" &&
+                      lawyer.reviewCount > 0 &&
+                      typeof lawyer.averageRating === "number" && (
+                        <div className="inline-flex items-center gap-1.5 text-[11px] font-mono-meta text-[#7D5C1E] mt-1">
+                          <Star className="w-3 h-3 fill-[#9A742B] text-[#9A742B]" strokeWidth={1.5} />
+                          <span>{lawyer.averageRating.toFixed(1)}</span>
+                          <span className="text-[#555961]">
+                            ({lawyer.reviewCount} verified review
+                            {lawyer.reviewCount === 1 ? "" : "s"})
+                          </span>
+                        </div>
+                      )}
                   </div>
 
                   {lawyer.verified && (
