@@ -7,12 +7,15 @@ import {
   Bell,
   BookOpen,
   Briefcase,
+  CalendarClock,
   Check,
   ChevronDown,
   Compass,
   FileSearch,
   FolderKanban,
+  HandHeart,
   Home,
+  Lock,
   LogIn,
   LogOut,
   Menu,
@@ -94,6 +97,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             { href: "/lawyer", label: "Advocate hub", icon: Briefcase },
             { href: "/lawyer/discover", label: "Discovery deck", icon: Compass },
             { href: "/lawyer/cases", label: "Managed cases", icon: FolderKanban },
+            { href: "/deadlines", label: "Deadline guardian", icon: CalendarClock },
+            { href: "/vault", label: "Evidence vault", icon: Lock },
             { href: "/forum", label: "Forum & DMs", icon: MessageSquare },
           ],
         },
@@ -101,7 +106,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           label: "Research",
           items: [
             { href: "/assistant", label: "NYAI Legal AI", icon: MessageSquareText },
-            { href: "/analyze", label: "Analyze briefs", icon: FileSearch },
+            { href: "/analyze", label: "Explain document", icon: FileSearch },
+            { href: "/legal-aid", label: "Free legal aid", icon: HandHeart },
             { href: "/navigator", label: "Justice navigator", icon: BookOpen },
           ],
         },
@@ -114,15 +120,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               { href: "/connect", label: "Find advocates", icon: Briefcase },
               { href: "/citizen", label: "Offers & CaseLink", icon: UserCheck },
               { href: "/cases", label: "My cases", icon: FolderKanban },
+              { href: "/deadlines", label: "Deadline guardian", icon: CalendarClock },
+              { href: "/vault", label: "Evidence vault", icon: Lock },
               { href: "/forum", label: "Legal forum", icon: MessageSquare },
             ],
           },
         {
           label: "Tools",
           items: [
-            { href: "/assistant", label: "Ask NYAI", icon: MessageSquareText },
-            { href: "/analyze", label: "Analyze", icon: FileSearch },
+            { href: "/assistant", label: "Ask NYAI & Voice", icon: MessageSquareText },
+            { href: "/analyze", label: "Explain document", icon: FileSearch },
             { href: "/documents", label: "Document studio", icon: PenTool },
+            { href: "/legal-aid", label: "Free legal aid", icon: HandHeart },
             { href: "/navigator", label: "Justice navigator", icon: BookOpen },
           ],
         },
@@ -863,7 +872,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             pathname !== "/" &&
             pathname !== "/auth" &&
             pathname !== "/assistant" &&
+            pathname !== "/analyze" &&
             pathname !== "/connect" &&
+            pathname !== "/legal-aid" &&
             pathname !== "/navigator" &&
             !pathname.startsWith("/lawyer/") ? (
             <div className="max-w-xl mx-auto my-12 nyaya-surface rounded-xl p-6 space-y-4">

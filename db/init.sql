@@ -311,3 +311,43 @@ create table if not exists staff_access_grants (
   created_by text not null,
   created_at timestamptz not null default now()
 );
+
+create table if not exists legal_deadlines (
+  id text primary key,
+  user_id text not null references registered_users(id) on delete cascade,
+  case_id text references case_workspaces(id) on delete set null,
+  title text not null,
+  deadline_type text not null,
+  due_date timestamptz not null,
+  certainty text not null default 'estimate',
+  status text not null default 'upcoming',
+  remind_days_before integer not null default 3,
+  remind_both_parties boolean not null default false,
+  notes text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_legal_deadlines_user_due
+  on legal_deadlines(user_id, due_date);
+
+create table if not exists evidence_vault_items (
+  id text primary key,
+  user_id text not null references registered_users(id) on delete cascade,
+  case_id text references case_workspaces(id) on delete set null,
+  title text not null,
+  category text not null,
+  description text not null default '',
+  captured_at timestamptz not null,
+  file_name text not null,
+  mime_type text not null,
+  size_bytes integer not null default 0,
+  file_hash text not null,
+  storage_path text not null default '',
+  data_url text not null default '',
+  history jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_evidence_vault_user_created
+  on evidence_vault_items(user_id, created_at desc);

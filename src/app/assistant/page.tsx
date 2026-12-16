@@ -8,12 +8,14 @@ import {
   Copy,
   ExternalLink,
   Languages,
+  Mic,
   RefreshCw,
   Scale,
   Send,
   Sparkles,
 } from "lucide-react";
 import { formatDateTime } from "@/lib/format";
+import { NyayaVoicePanel } from "@/components/assistant/NyayaVoicePanel";
 
 interface StructuredAnswer {
   understanding: string;
@@ -68,6 +70,9 @@ const CATEGORIES = [
 
 function AssistantInner() {
   const searchParams = useSearchParams();
+  const [mode, setMode] = useState<"text" | "voice">(() =>
+    searchParams.get("mode") === "voice" ? "voice" : "text"
+  );
   const [question, setQuestion] = useState(() => searchParams.get("q") ?? "");
   const [category, setCategory] = useState("Consumer law");
   const [language, setLanguage] = useState<"en" | "hi">("en");
@@ -147,18 +152,49 @@ function AssistantInner() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setLanguage((l) => (l === "en" ? "hi" : "en"))}
-            className="h-9 px-3.5 rounded-lg border border-[#0F1E33]/14 bg-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#F3EFE6]"
-          >
-            <Languages className="w-4 h-4 text-[#7D5C1E]" strokeWidth={1.5} />
-            {language === "en" ? "English" : "हिन्दी (Hindi)"}
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-[#0F1E33]/14 bg-[#FAF8F4] p-0.5">
+            <button
+              type="button"
+              onClick={() => setMode("text")}
+              className={`h-8 px-3 rounded-md text-[12px] font-medium cursor-pointer transition-colors ${
+                mode === "text"
+                  ? "bg-[#0F1E33] text-white"
+                  : "text-[#435166] hover:text-[#0F1E33]"
+              }`}
+            >
+              Ask NYAI
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("voice")}
+              className={`h-8 px-3 rounded-md text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                mode === "voice"
+                  ? "bg-[#0F1E33] text-white"
+                  : "text-[#435166] hover:text-[#0F1E33]"
+              }`}
+            >
+              <Mic className="w-3.5 h-3.5" strokeWidth={1.5} />
+              NYAYA Voice
+            </button>
+          </div>
+          {mode === "text" && (
+            <button
+              type="button"
+              onClick={() => setLanguage((l) => (l === "en" ? "hi" : "en"))}
+              className="h-9 px-3.5 rounded-lg border border-[#0F1E33]/14 bg-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#F3EFE6]"
+            >
+              <Languages className="w-4 h-4 text-[#7D5C1E]" strokeWidth={1.5} />
+              {language === "en" ? "English" : "हिन्दी (Hindi)"}
+            </button>
+          )}
         </div>
       </div>
 
+      {mode === "voice" ? (
+        <NyayaVoicePanel />
+      ) : (
+        <>
       {/* Input Card */}
       <form
         onSubmit={handleSubmit}
@@ -479,6 +515,8 @@ function AssistantInner() {
             </article>
           ))}
         </div>
+      )}
+        </>
       )}
     </div>
   );

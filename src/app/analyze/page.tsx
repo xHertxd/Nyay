@@ -1,17 +1,52 @@
 "use client";
 
 import React, { useState } from "react";
-import { AlertTriangle, FileSearch, Send, Upload } from "lucide-react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  BookOpen,
+  CalendarClock,
+  CheckCircle2,
+  FileSearch,
+  Send,
+  ShieldAlert,
+  Sparkles,
+  Upload,
+} from "lucide-react";
 
 interface AnalysisResult {
   fileName: string;
   classification: string;
+  whatItMeans?: string;
+  issuedBy?: string;
+  importantDates?: {
+    value: string;
+    context: string;
+    certainty: "confirmed" | "unverified";
+    reference: string;
+  }[];
+  requiredActions?: {
+    action: string;
+    urgency: string;
+    reference: string;
+  }[];
+  professionalAttention?: {
+    issue: string;
+    reason: string;
+    reference: string;
+  }[];
+  pageReferences?: {
+    reference: string;
+    topic: string;
+    excerpt: string;
+  }[];
   datesExtracted: { value: string; status: string }[];
   amountsExtracted: string[];
   keyClauses: string[];
   plainLanguageSummary: string;
   qaAnswer: { answer: string; passages: string[] } | null;
   disclaimer: string;
+  mode?: "gemini_ai" | "rule_assisted";
 }
 
 const SAMPLE_DOCUMENTS = [
@@ -96,15 +131,16 @@ export default function AnalyzeDocumentPage() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#0F1E33]/10 pb-6">
         <div className="space-y-1.5">
           <div className="text-[12px] font-mono-meta text-[#7D5C1E]">
-            NYAI · Document Analysis
+            Explain This Document · Grounded Review
           </div>
           <h1 className="font-editorial text-[32px] font-medium text-[#0F1E33]">
-            Analyse legal documents
+            Explain This Document
           </h1>
           <p className="text-[14px] text-[#435166] max-w-2xl">
-            Extract dates, monetary amounts, clauses, and plain-language
-            summaries side by side with the source text, and ask grounded
-            questions.
+            Upload or paste a legal notice, agreement, FIR, or court order.
+            NYAYA explains what it means, who issued it, important dates,
+            actions required, areas needing an advocate, and exact page/line
+            references so you can verify every point.
           </p>
         </div>
 
@@ -189,41 +225,83 @@ export default function AnalyzeDocumentPage() {
             </div>
           ) : (
             <div className="nyaya-surface rounded-2xl p-5 sm:p-6 space-y-5 nyaya-shadow-sm">
-              <div>
-                <div className="text-[12px] font-mono-meta text-[#7D5C1E]">
-                  Classification
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="text-[12px] font-mono-meta text-[#7D5C1E] flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    {analysis.mode === "gemini_ai"
+                      ? "Gemini 3.8 Flash · Grounded explanation"
+                      : "Deterministic extraction"}
+                  </div>
+                  <div className="font-editorial text-[22px] font-medium text-[#0F1E33]">
+                    {analysis.classification}
+                  </div>
                 </div>
-                <div className="font-editorial text-[22px] font-medium text-[#0F1E33]">
-                  {analysis.classification}
-                </div>
+                <Link
+                  href="/deadlines"
+                  className="h-8 px-3 rounded-lg border border-[#0F1E33]/12 bg-[#FAF8F4] text-[12px] text-[#0F1E33] inline-flex items-center gap-1.5 hover:bg-[#F3EFE6]"
+                >
+                  <CalendarClock className="w-3.5 h-3.5 text-[#7D5C1E]" strokeWidth={1.5} />
+                  Track dates in Deadline Guardian
+                </Link>
               </div>
 
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <div className="text-[13px] font-medium text-[#0F1E33]">
-                  Plain-language summary
+                  What this document means
                 </div>
                 <p className="text-[13px] text-[#435166] leading-relaxed">
-                  {analysis.plainLanguageSummary}
+                  {analysis.whatItMeans || analysis.plainLanguageSummary}
                 </p>
               </div>
+
+              {analysis.issuedBy && (
+                <div className="rounded-xl bg-[#FAF8F4] border border-[#0F1E33]/10 p-3.5 space-y-1">
+                  <div className="text-[12px] font-medium text-[#0F1E33]">
+                    Who appears to have issued it
+                  </div>
+                  <p className="text-[13px] text-[#435166]">{analysis.issuedBy}</p>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="rounded-xl bg-[#FAF8F4] border border-[#0F1E33]/10 p-3.5 space-y-2">
                   <div className="text-[12px] font-medium text-[#0F1E33]">
-                    Dates extracted (confirm with original)
+                    Important dates
                   </div>
-                  {analysis.datesExtracted.length === 0 ? (
+                  {analysis.importantDates && analysis.importantDates.length > 0 ? (
+                    <ul className="space-y-2 text-[12px]">
+                      {analysis.importantDates.map((d, idx) => (
+                        <li key={`${d.value}-${idx}`} className="text-[#0F1E33] space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono-meta font-medium">{d.value}</span>
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded font-mono-meta ${
+                                d.certainty === "confirmed"
+                                  ? "bg-[#E6F2EC] text-[#265E43]"
+                                  : "bg-[#FBF2E4] text-[#9A580A]"
+                              }`}
+                            >
+                              {d.certainty === "confirmed" ? "Confirmed in text" : "Confirm date"}
+                            </span>
+                            <span className="text-[11px] font-mono-meta text-[#7D5C1E]">
+                              {d.reference}
+                            </span>
+                          </div>
+                          {d.context && (
+                            <div className="text-[11px] text-[#435166]">{d.context}</div>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : analysis.datesExtracted.length === 0 ? (
                     <div className="text-[12px] text-[#6F7B8C]">None detected</div>
                   ) : (
                     <ul className="space-y-1.5 text-[12px]">
                       {analysis.datesExtracted.map((d) => (
                         <li key={d.value} className="text-[#0F1E33]">
-                          <span className="font-mono-meta font-medium">
-                            {d.value}
-                          </span>
-                          <div className="text-[11px] text-[#9A580A]">
-                            Flagged for verification
-                          </div>
+                          <span className="font-mono-meta font-medium">{d.value}</span>
+                          <div className="text-[11px] text-[#9A580A]">{d.status}</div>
                         </li>
                       ))}
                     </ul>
@@ -246,10 +324,88 @@ export default function AnalyzeDocumentPage() {
                 </div>
               </div>
 
+              {analysis.requiredActions && analysis.requiredActions.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-[13px] font-medium text-[#0F1E33] flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-[#265E43]" strokeWidth={1.5} />
+                    What action may be required
+                  </div>
+                  <ul className="space-y-2 text-[12px]">
+                    {analysis.requiredActions.map((act, idx) => (
+                      <li
+                        key={`${act.action}-${idx}`}
+                        className="rounded-lg bg-[#FAF8F4] border border-[#0F1E33]/8 px-3 py-2.5 space-y-1"
+                      >
+                        <div className="text-[#0F1E33] font-medium">{act.action}</div>
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#6F7B8C]">
+                          <span className="text-[#9A580A]">{act.urgency}</span>
+                          <span className="font-mono-meta text-[#7D5C1E]">{act.reference}</span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {analysis.professionalAttention &&
+                analysis.professionalAttention.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-[13px] font-medium text-[#0F1E33] flex items-center gap-1.5">
+                      <ShieldAlert className="w-4 h-4 text-[#9A580A]" strokeWidth={1.5} />
+                      Parts needing professional attention
+                    </div>
+                    <ul className="space-y-2 text-[12px]">
+                      {analysis.professionalAttention.map((item, idx) => (
+                        <li
+                          key={`${item.issue}-${idx}`}
+                          className="rounded-lg bg-[#FBF2E4]/55 border border-[#9A580A]/20 px-3 py-2.5 space-y-1"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-medium text-[#0F1E33]">{item.issue}</span>
+                            <span className="font-mono-meta text-[11px] text-[#7D5C1E]">
+                              {item.reference}
+                            </span>
+                          </div>
+                          <div className="text-[#435166]">{item.reason}</div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+              {analysis.pageReferences && analysis.pageReferences.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-[13px] font-medium text-[#0F1E33] flex items-center gap-1.5">
+                    <BookOpen className="w-4 h-4 text-[#7D5C1E]" strokeWidth={1.5} />
+                    Verify against page & line references
+                  </div>
+                  <ul className="space-y-1.5 text-[12px]">
+                    {analysis.pageReferences.map((ref, idx) => (
+                      <li
+                        key={`${ref.reference}-${idx}`}
+                        className="rounded-lg bg-[#FAF8F4] border border-[#0F1E33]/8 px-3 py-2 space-y-0.5"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono-meta text-[11px] text-[#7D5C1E] font-medium">
+                            {ref.reference}
+                          </span>
+                          <span className="text-[#0F1E33] font-medium">{ref.topic}</span>
+                        </div>
+                        {ref.excerpt && (
+                          <div className="text-[11px] text-[#435166] italic">
+                            &ldquo;{ref.excerpt}&rdquo;
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               {analysis.keyClauses.length > 0 && (
                 <div className="space-y-1.5">
                   <div className="text-[13px] font-medium text-[#0F1E33]">
-                    Key passages & clauses
+                    Key clauses matched
                   </div>
                   <ul className="space-y-1.5 text-[12px] text-[#435166]">
                     {analysis.keyClauses.map((c) => (
